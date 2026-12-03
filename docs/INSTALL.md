@@ -8,7 +8,7 @@ On Ubuntu 24.04, the distribution Python is suitable. Install the following pack
 
 ```bash
 sudo apt update
-sudo apt install python3 python3-venv git libgl1 libegl1 libxcb-cursor0 libxkbcommon-x11-0
+sudo apt install python3 python3-venv git libgl1 libegl1 libxcb-cursor0 libxkbcommon-x11-0 libpulse0 libva-drm2
 ```
 
 On other distributions, use Python 3.11, 3.12, or 3.13 with venv and pip, or use **uv**. If uv is on your PATH, Folio uses it to create a Python 3.11 environment and install packages. Otherwise the installer uses your system's `python3`. To select a specific interpreter on the venv/pip route, run `FOLIO_PYTHON=python3.11 ./install.sh`. Install Folio as your regular user. [uv installation instructions](https://docs.astral.sh/uv/getting-started/installation/)
