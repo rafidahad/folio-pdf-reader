@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Folio</title>
+  <rect x="5" y="8" width="118" height="116" rx="28" fill="#743d2d"/>
+  <rect x="5" y="4" width="118" height="116" rx="28" fill="#af5739"/>
+  <path d="M20 41q24-6 42 6v45Q46 82 20 85zm88 0q-24-6-42 6v45q16-10 42-7z" fill="#fff4d9"/>
+  <path d="M29 62h5m4-6v12m6-18v25m6-20v16m6-10v6" stroke="#a34c32" stroke-width="3.6" stroke-linecap="round"/>
+  <path d="M75 55q10-4 23-4m-23 13q10-4 23-4m-23 13q8-3 17-4" fill="none" stroke="#bc7653" stroke-width="3.6" stroke-linecap="round"/>
+</svg>

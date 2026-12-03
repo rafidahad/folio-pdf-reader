@@ -1,0 +1,34 @@
+# Folio
+
+Folio is a Linux desktop PDF reader for people who want to listen while they read. Drag across a passage to hear it once, or let Folio narrate an entire book while highlighting each sentence on the original page. Speech, English OCR, and audiobook export run on your computer.
+
+## Install on Linux
+
+Use a recent x86-64 Linux desktop with Python 3.11–3.13 and venv, or install **uv**, which can supply Python 3.11. Setup downloads the dependencies and the English narration model once. Subsequent reading works offline.
+
+```bash
+mkdir -p ~/.local/opt
+git clone https://github.com/rafidahad/folio-pdf-reader.git ~/.local/opt/folio-pdf-reader
+cd ~/.local/opt/folio-pdf-reader
+./install.sh
+```
+
+Open **Folio** from your app menu or choose **Open With → Folio** on a PDF. The launcher points to your installation folder. Keep that folder in place. The [installation guide](docs/INSTALL.md) also covers installing a numbered release without Git, prerequisites, updates, and removal.
+
+## Try your first book
+
+1. Open Folio. Its two-page reading guide is ready to play.
+2. Select a sentence and click **Play selection**, or press **Ctrl+Enter**.
+3. Choose **Open PDF** to load your book. Under **Read aloud**, choose **Read whole PDF** to listen from page one. Right-click a word and choose **Read from here** to start at that word.
+4. Press **Space** to pause or resume. Scroll ahead to browse. Turn **Follow text** on to return to the narration.
+5. Choose **Export audio** to save a chaptered M4B audiobook at the selected speed. Folio uses PDF bookmarks for chapters and page boundaries when a book has no bookmarks.
+
+Heart and Michael speak American English. Emma and George speak British English. Compatible Piper voices can be imported from local ONNX files. [Hear the default Heart voice](output/audio/Heart%20preview.wav).
+
+Folio remembers your last sentence when you reopen a PDF. Scanned pages use local English OCR. Reading order on complex tables and uneven columns can vary, and a manual selection can help.
+
+## Participate
+
+Report a problem or suggest a feature in [GitHub Issues](https://github.com/rafidahad/folio-pdf-reader/issues). To work on the code, see [Contributing](CONTRIBUTING.md). Maintainers can follow the [release guide](docs/RELEASING.md). User-visible changes are listed in the [changelog](CHANGELOG.md).
+
+Folio's original code and documentation are licensed under the GNU Affero General Public License, version 3 only. The model, OCR data, and fonts have their own upstream licenses. [License](LICENSE) · [Third-party notices](docs/THIRD_PARTY.md)

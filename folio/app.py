@@ -1,0 +1,527 @@
+from concurrent.futures import ProcessPoolExecutor
+from hashlib import sha256
+import json
+import multiprocessing
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+
+from PySide6.QtCore import QProcess, QSettings, Qt, QTimer
+from PySide6.QtGui import QIcon, QKeySequence, QShortcut
+from PySide6.QtWidgets import (
+    QApplication, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout,
+    QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
+    QMenu, QMessageBox, QProgressDialog, QPushButton, QSlider, QSpinBox,
+    QVBoxLayout, QWidget,
+)
+
+from . import APP_ID
+from .book import Book, Layout, PasswordRequired, recognize
+from .player import Playback
+from .style import CSS, icon
+from .view import Pages
+from .voice import BUILTIN_VOICES, DEFAULT_VOICE, PIPER_VOICE, ROOT
+
+GUIDE = ROOT / 'output/pdf/Reading by ear.pdf'
+
+
+def label(text, name=''):
+    item = QLabel(text)
+    item.setObjectName(name)
+    item.setTextFormat(Qt.PlainText)
+    return item
+
+
+def panel(name, vertical=False, margins=(0,0,0,0), gap=8):
+    widget = QFrame()
+    widget.setObjectName(name)
+    layout = (QVBoxLayout if vertical else QHBoxLayout)(widget)
+    layout.setContentsMargins(*margins)
+    layout.setSpacing(gap)
+    return widget, layout
+
+
+def button(text, slot, name='', glyph=None, hint=None):
+    item = QPushButton(text)
+    item.setObjectName(name)
+    if glyph:
+        item.setIcon(icon(glyph, '#fbf9ed' if name in ('primary','transportPlay','selection') else '#294637'))
+    item.clicked.connect(lambda checked=False: slot())
+    if hint:
+        item.setToolTip(hint)
+        item.setAccessibleName(hint)
+    return item
+
+
+class Reader(QMainWindow):
+    def __init__(self, path=None):
+        super().__init__()
+        self.settings = QSettings('FolioReader', 'Folio')
+        self.book = self.resume = self.export_job = None
+        self.ocr_pool = ProcessPoolExecutor(max_workers=1, mp_context=multiprocessing.get_context('spawn'))
+        self.scans = {}
+        self.player = Playback(self, self.get_layout)
+        self.scan_timer = QTimer(self, interval=120)
+        self.scan_timer.timeout.connect(self.check_scans)
+        self.setWindowTitle('Folio')
+        app_icon = QIcon(str(ROOT / 'packaging/linux' / f'{APP_ID}.svg'))
+        QApplication.setWindowIcon(app_icon)
+        self.setWindowIcon(app_icon)
+        self.resize(1160, 820)
+        self.setMinimumSize(830, 520)
+        self.setAcceptDrops(True)
+        root, outer = panel('root', True, gap=0)
+        self.setCentralWidget(root)
+
+        header, h = panel('header', margins=(22,10,22,10), gap=12)
+        mark = label('')
+        mark.setFixedSize(37,37)
+        mark.setAlignment(Qt.AlignCenter)
+        mark.setPixmap(app_icon.pixmap(37,37))
+        h.addWidget(mark)
+        h.addWidget(label('Folio','brand'))
+        h.addSpacing(4)
+        h.addWidget(label('PDF audio reader','descriptor'))
+        h.addStretch()
+        h.addWidget(button('Open PDF', self.open_dialog, 'primary', 'open'))
+        h.addWidget(button('Export audio', self.export_audio, glyph='export'))
+        outer.addWidget(header)
+
+        body, row = panel('body', gap=0)
+        outer.addWidget(body,1)
+        side, column = panel('sidebar', True, (17,25,17,18), 10)
+        side.setFixedWidth(226)
+        row.addWidget(side)
+        column.addWidget(label('DOCUMENT','caption'))
+        self.title = label('', 'booktitle')
+        self.title.setWordWrap(True)
+        column.addWidget(self.title)
+        self.details = label('', 'muted')
+        column.addWidget(self.details)
+        column.addSpacing(10)
+        column.addWidget(label('','rule'))
+        column.addSpacing(10)
+        column.addWidget(label('CONTENTS','caption'))
+        self.outline = QListWidget()
+        self.outline.setAccessibleName('Document contents')
+        self.outline.itemClicked.connect(lambda item: self.browse_page(item.data(Qt.UserRole)))
+        self.outline.itemActivated.connect(lambda item: self.browse_page(item.data(Qt.UserRole)))
+        column.addWidget(self.outline,1)
+        column.addWidget(label('','rule'))
+        column.addSpacing(8)
+        column.addWidget(label('NARRATION VOICE','caption'))
+        self.voices = QComboBox()
+        self.voices.setAccessibleName('Local narration voice')
+        for voice_id, name in BUILTIN_VOICES.items():
+            self.voices.addItem(name, voice_id)
+        for path_ in self.settings.value('extraVoices', [], type=list):
+            if path_ not in BUILTIN_VOICES and Path(path_).is_file():
+                self.voices.addItem(Path(path_).stem, path_)
+        self.voices.addItem('Import voice…', None)
+        # Move the former bundled default to Heart once while keeping imported voices.
+        legacy = self.settings.value('voice', DEFAULT_VOICE)
+        preferred = DEFAULT_VOICE if legacy == str(PIPER_VOICE) else legacy
+        self.saved_voice = self.settings.value('narrationVoice', preferred)
+        chosen = self.voices.findData(self.saved_voice)
+        self.voices.setCurrentIndex(max(0, chosen))
+        self.voices.activated.connect(self.voice_selected)
+        column.addWidget(self.voices)
+        column.addWidget(label('Runs on this device','muted'))
+
+        center, stack = panel('center',True,gap=0)
+        row.addWidget(center,1)
+        bar, tools = panel('bar', margins=(13,7,14,7))
+        tools.addWidget(label('Page'))
+        self.number = QSpinBox()
+        self.number.setAccessibleName('Go to page')
+        self.number.setKeyboardTracking(False)
+        self.number.valueChanged.connect(lambda n: self.browse_page(n-1))
+        tools.addWidget(self.number)
+        self.page_total = label('', 'count')
+        tools.addWidget(self.page_total)
+        tools.addStretch()
+        tools.addWidget(button('−', lambda: self.pages.zoom(-.15), 'flat', hint='Zoom out'))
+        self.zoom_label = button('Fit width', lambda: self.pages.zoom(0), 'flat', hint='Fit to width')
+        tools.addWidget(self.zoom_label)
+        tools.addWidget(button('+', lambda: self.pages.zoom(.15), 'flat', hint='Zoom in'))
+        stack.addWidget(bar)
+        self.pages = Pages()
+        stack.addWidget(self.pages,1)
+        self.selection_btn = button('Play selection',self.play_selection,'selection','play')
+        self.selection_btn.setParent(self.pages.viewport())
+        self.selection_btn.hide()
+        self.pages.selected.connect(self.selection_changed)
+        self.pages.playSelection.connect(self.play_selection)
+        self.pages.readHere.connect(lambda p,i: self.read_book((p,i)))
+        self.pages.needsText.connect(self.get_layout)
+        self.pages.browse.connect(self.manual_browse)
+        self.pages.pageChanged.connect(self.page_changed)
+        self.pages.zoomChanged.connect(self.zoom_label.setText)
+
+        transport, controls = panel('transport',margins=(18,11,18,11),gap=8)
+        outer.addWidget(transport)
+        controls.addWidget(button('',lambda: self.skip(-1),'flat','prev','Previous sentence'))
+        self.play = button('', self.toggle, 'transportPlay', 'play', 'Play or pause (Space)')
+        controls.addWidget(self.play)
+        controls.addWidget(button('',lambda: self.skip(1),'flat','next','Next sentence'))
+        controls.addSpacing(6)
+        self.actions = QPushButton('Read aloud')
+        menu = QMenu(self)
+        menu.addAction('Read whole PDF', lambda: self.read_book((0,0)))
+        menu.addAction('Read from this page', lambda: self.read_book((self.pages.page_number,0)))
+        self.selection_action = menu.addAction('Play selection',self.play_selection)
+        menu.addAction('Stop', self.player.stop)
+        self.actions.setMenu(menu)
+        controls.addWidget(self.actions)
+        self.resume_btn = button('Resume book', lambda: self.read_book(self.resume or (0,0)))
+        controls.addWidget(self.resume_btn)
+        self.resume_btn.hide()
+        self.status = label('Ready', 'secondary')
+        self.status.setMinimumWidth(35)
+        self.status.setWordWrap(True)
+        controls.addWidget(self.status,1)
+        self.follow = QCheckBox('Follow text')
+        self.follow.setChecked(True)
+        self.follow.clicked.connect(lambda yes: self.pages.highlight(self.player.current, yes))
+        controls.addWidget(self.follow)
+        self.speed = QComboBox()
+        self.speed.setAccessibleName('Narration speed')
+        for rate in (.75,1.,1.25,1.5,1.75,2.):
+            self.speed.addItem(f'{rate:g}×',rate)
+        self.speed.setCurrentIndex(max(0,self.speed.findData(self.settings.value('speed',1.,type=float))))
+        self.speed.activated.connect(self.settings_changed)
+        controls.addWidget(self.speed)
+        speaker = label('')
+        speaker.setPixmap(icon('sound').pixmap(18,18))
+        controls.addWidget(speaker)
+        volume = QSlider(Qt.Horizontal)
+        volume.setAccessibleName('Volume')
+        volume.setFixedWidth(65)
+        volume.setRange(0,100)
+        volume.setValue(self.settings.value('volume',85,type=int))
+        self.player.set_volume(volume.value()/100)
+        volume.valueChanged.connect(lambda v: (self.player.set_volume(v/100),self.settings.setValue('volume',v)))
+        controls.addWidget(volume)
+        self.player.changed.connect(self.player_state)
+        self.player.heard.connect(self.heard)
+        self.player.finished.connect(self.completed)
+        self.player.failed.connect(self.issue)
+        for key, fn in [('Ctrl+O', self.open_dialog),('Space',self.toggle),
+                        ('Ctrl+Return',self.play_selection),('Esc',self.player.stop)]:
+            shortcut = QShortcut(QKeySequence(key),self)
+            shortcut.activated.connect(fn)
+        self.setStyleSheet(CSS)
+        self.open_book(path or GUIDE)
+
+    def issue(self, message):
+        self.status.setText('Needs attention')
+        QMessageBox.warning(self, 'Folio', message)
+
+    def open_dialog(self):
+        path, _ = QFileDialog.getOpenFileName(self,'Open PDF','','PDF documents (*.pdf *.PDF)')
+        if path:
+            self.open_book(path)
+
+    def open_book(self, path):
+        password = ''
+        while True:
+            try:
+                book = Book(path,password)
+                break
+            except PasswordRequired:
+                password, ok = QInputDialog.getText(self,'Unlock PDF','Document password',QLineEdit.Password)
+                if not ok:
+                    return
+            except Exception as exc:
+                self.issue(str(exc))
+                return
+        self.player.stop()
+        for future in self.scans.values():
+            future.cancel()
+        self.scans.clear()
+        if self.book:
+            self.book.close()
+        self.book = book
+        stat = book.path.stat()
+        self.key = 'positions/'+sha256(f'{book.path}:{stat.st_size}:{stat.st_mtime_ns}'.encode()).hexdigest()
+        saved = self.settings.value(self.key,'')
+        self.resume = tuple(map(int,saved.split(','))) if saved else None
+        self.resume_btn.setVisible(bool(self.resume))
+        self.title.setText(book.title)
+        self.title.setToolTip(str(book.path))
+        self.details.setText(f'{len(book.doc)} pages')
+        self.setWindowTitle(f'{book.title} · Folio')
+        self.page_total.setText(f'of {len(book.doc)}')
+        self.number.blockSignals(True)
+        self.number.setRange(1,len(book.doc))
+        self.number.blockSignals(False)
+        self.outline.clear()
+        for title, page in book.toc or [(f'Page {n+1}', n) for n in range(len(book.doc))]:
+            item = QListWidgetItem(title)
+            item.setToolTip(f'{title} · Page {page+1}')
+            item.setData(Qt.UserRole,page)
+            self.outline.addItem(item)
+        self.pages.load(book)
+        self.follow.setChecked(True)
+        if self.resume:
+            self.pages.jump(self.resume[0])
+        if not self.scans:
+            self.status.setText('Ready to read')
+
+    def page_changed(self, page):
+        self.number.blockSignals(True)
+        self.number.setValue(page+1)
+        self.number.blockSignals(False)
+        active = 0
+        for i in range(self.outline.count()):
+            if self.outline.item(i).data(Qt.UserRole) <= page:
+                active = i
+        self.outline.setCurrentRow(active)
+        self.get_layout(page)
+
+    def manual_browse(self):
+        if self.player.state != 'idle':
+            self.follow.setChecked(False)
+
+    def browse_page(self, page):
+        self.manual_browse()
+        self.pages.jump(page)
+
+    def get_layout(self, page):
+        layout = self.book.layout(page)
+        if layout.text.strip() or page in self.book.ocr:
+            return layout
+        if page not in self.scans:
+            self.status.setText(f'Recognizing page {page+1}…')
+            self.scans[page] = self.ocr_pool.submit(recognize, self.book.path,self.book.password,page)
+            self.scan_timer.start()
+        return None
+
+    def check_scans(self):
+        for page, future in list(self.scans.items()):
+            if not future.done():
+                continue
+            del self.scans[page]
+            try:
+                layout = future.result()
+                self.status.setText('Text ready' if layout.lines else f'No text on page {page+1}')
+            except Exception as exc:
+                layout = Layout('', [], [])
+                self.status.setText(f'OCR unavailable on page {page+1}')
+                self.status.setToolTip(str(exc))
+            self.book.ocr[page] = layout
+            self.pages.viewport().update()
+        if not self.scans:
+            self.scan_timer.stop()
+
+    def selection_changed(self, selected):
+        self.selection_action.setEnabled(selected)
+        self.selection_btn.setVisible(selected)
+        if selected:
+            self.selection_btn.adjustSize()
+            self.selection_btn.move(max(8,(self.pages.viewport().width()-self.selection_btn.width())//2),
+                                    self.pages.viewport().height()-self.selection_btn.height()-14)
+            self.selection_btn.raise_()
+
+    def start(self, mode, start, end):
+        self.follow.setChecked(True)
+        self.player.start(mode,start,end,self.voices.currentData(),self.speed.currentData())
+
+    def read_book(self, start):
+        if self.book:
+            self.resume_btn.hide()
+            self.start('book', start, (len(self.book.doc)-1, None))
+
+    def play_selection(self):
+        span = self.pages.selection()
+        if span:
+            self.resume_btn.setVisible(self.resume is not None)
+            self.start('selection', span[0], span[1])
+
+    def toggle(self):
+        if self.player.state != 'idle':
+            self.player.toggle()
+        elif self.pages.selection():
+            self.play_selection()
+        elif self.book:
+            self.read_book(self.resume or (self.pages.page_number,0))
+
+    def player_state(self, state):
+        self.play.setIcon(icon('pause' if state in ('playing','preparing') else 'play','#fff8e6'))
+        self.status.setText({'idle':'Ready to read','preparing':'Preparing voice…','playing':'Reading aloud',
+                             'paused':'Paused'}[state])
+        if state == 'idle':
+            self.pages.highlight(None,False)
+
+    def heard(self, passage):
+        self.pages.highlight(passage,self.follow.isChecked())
+        self.status.setText(f'Reading page {passage.page+1}')
+        if self.player.mode == 'book':
+            self.resume = (passage.page,passage.start)
+            self.settings.setValue(self.key, f'{passage.page},{passage.start}')
+
+    def completed(self, mode):
+        self.status.setText('Finished reading')
+        if mode == 'book':
+            self.settings.remove(self.key)
+            self.resume = None
+
+    def skip(self, direction):
+        if not self.book:
+            return
+        player = self.player
+        mode = player.mode or 'book'
+        begin, end = (player.begin, player.end) if mode == 'selection' else ((0, 0), (len(self.book.doc)-1, None))
+        current = player.current or (player.queue[0][0] if player.queue else None)
+        page, offset = (current.page, current.start) if current else self.resume or (self.pages.page_number,0)
+        target = begin
+        if direction > 0:
+            layout = self.get_layout(page)
+            if layout is None:
+                return
+            limit = end[1] if page == end[0] else None
+            passage = next(layout.passages(page,offset,limit),None)
+            target = (page,passage.end if passage else offset)
+        else:
+            while page >= begin[0]:
+                layout = self.get_layout(page)
+                if layout is None:
+                    return
+                first = begin[1] if page == begin[0] else 0
+                previous = [s for s in layout.passages(page,first) if offset is None or s.start < offset]
+                if previous:
+                    target = (page,previous[-1].start)
+                    break
+                page, offset = page-1, None
+        self.start(mode,target,end)
+        player.begin = begin
+
+    def voice_selected(self):
+        if self.voices.currentData() is None:
+            path, _ = QFileDialog.getOpenFileName(self,'Import Piper voice','','Piper model (*.onnx)')
+            old = self.saved_voice
+            self.voices.setCurrentIndex(max(0,self.voices.findData(old)))
+            if not path:
+                return
+            if not Path(path+'.json').is_file():
+                self.issue('Place the matching .onnx.json configuration beside the voice model.')
+                return
+            idx = self.voices.findData(path)
+            if idx < 0:
+                idx = self.voices.count()-1
+                self.voices.insertItem(idx,Path(path).stem,path)
+            self.voices.setCurrentIndex(idx)
+            self.settings.setValue('extraVoices',[self.voices.itemData(i) for i in range(len(BUILTIN_VOICES),self.voices.count()-1)])
+        self.settings_changed()
+
+    def settings_changed(self):
+        self.saved_voice = self.voices.currentData()
+        self.settings.setValue('narrationVoice',self.saved_voice)
+        self.settings.setValue('speed',self.speed.currentData())
+        player = self.player
+        if player.state != 'idle':
+            current = player.current or (player.queue[0][0] if player.queue else None)
+            start = (current.page,current.start) if current else player.cursor
+            paused = player.state == 'paused'
+            self.start(player.mode,start,player.end)
+            if paused and player.state != 'idle':
+                player.toggle()
+
+    def export_audio(self):
+        if not self.book:
+            return
+        if self.export_job:
+            self.progress.show()
+            self.progress.raise_()
+            return
+        destination, _ = QFileDialog.getSaveFileName(self,'Export audiobook',
+            str(self.book.path.with_suffix('.m4b')), 'M4B audiobook (*.m4b)')
+        if not destination:
+            return
+        self.destination = Path(destination)
+        if self.destination.suffix.lower() != '.m4b':
+            self.destination = Path(destination+'.m4b')
+            if self.destination.exists() and QMessageBox.question(self,'Replace audiobook?',
+                    f'Replace {self.destination.name}?') != QMessageBox.Yes:
+                return
+        try:
+            self.export_temp = TemporaryDirectory(prefix='.folio-',dir=self.destination.parent)
+        except OSError as exc:
+            self.issue(str(exc))
+            return
+        self.progress = QProgressDialog('Preparing audiobook…','Cancel',0,len(self.book.doc),self)
+        self.progress.setWindowTitle('Export audio')
+        self.progress.setAutoClose(False)
+        self.progress.setAutoReset(False)
+        self.export_cancelled = False
+        self.progress.canceled.connect(self.cancel_export)
+        self.progress.show()
+        job = self.export_job = QProcess(self)
+        job.setWorkingDirectory(str(ROOT))
+        job.readyReadStandardOutput.connect(self.export_progress)
+        job.finished.connect(self.export_finished)
+        job.start(sys.executable,['-m','folio.export'])
+        if not job.waitForStarted(2000):
+            self.export_finished(-1)
+            return
+        args = dict(path=str(self.book.path),password=self.book.password,voice=self.voices.currentData(),
+                    speed=self.speed.currentData(),folder=self.export_temp.name)
+        job.write((json.dumps(args)+'\n').encode())
+        job.closeWriteChannel()
+
+    def export_progress(self):
+        while self.export_job and self.export_job.canReadLine():
+            page, count = map(int,bytes(self.export_job.readLine()).decode().strip().split('/'))
+            self.progress.setLabelText(f'Narrating page {page} of {count}')
+            self.progress.setValue(page-1)
+
+    def cancel_export(self):
+        if self.export_job:
+            self.export_cancelled = True
+            self.export_job.terminate()
+
+    def export_finished(self, code, *_):
+        job, self.export_job = self.export_job, None
+        if not job:
+            return
+        self.progress.close()
+        self.progress.deleteLater()
+        try:
+            if not self.export_cancelled:
+                if code:
+                    lines = bytes(job.readAllStandardError()).decode(errors='replace').strip().splitlines()
+                    raise RuntimeError(lines[-1] if lines else 'The export process could not start.')
+                (Path(self.export_temp.name)/'book.m4b').replace(self.destination)
+                self.status.setText('Audiobook saved')
+                self.status.setToolTip(str(self.destination))
+        except Exception as exc:
+            self.issue(str(exc))
+        finally:
+            self.export_temp.cleanup()
+            job.deleteLater()
+
+    def dragEnterEvent(self,event):
+        if any(url.toLocalFile().lower().endswith('.pdf') for url in event.mimeData().urls()):
+            event.acceptProposedAction()
+
+    def dropEvent(self,event):
+        path = next((u.toLocalFile() for u in event.mimeData().urls() if u.toLocalFile().lower().endswith('.pdf')),None)
+        if path:
+            self.open_book(path)
+            event.acceptProposedAction()
+
+    def closeEvent(self,event):
+        if self.export_job:
+            if QMessageBox.question(self,'Export in progress','Cancel the audiobook export and quit?') != QMessageBox.Yes:
+                event.ignore()
+                return
+            job = self.export_job
+            self.cancel_export()
+            job.waitForFinished(3000)
+        self.player.close()
+        self.scan_timer.stop()
+        self.ocr_pool.shutdown(wait=False,cancel_futures=True)
+        if self.book:
+            self.book.close()
+        self.settings.sync()
+        super().closeEvent(event)

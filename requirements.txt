@@ -1,0 +1,6 @@
+PySide6-Essentials==6.12.1
+PySide6-Addons==6.12.1
+PyMuPDF==2.2
+piper-tts==1.8.0
+imageio-ffmpeg==0.8.2
+kokoro-onnx==0.6.1
