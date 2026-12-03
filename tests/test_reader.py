@@ -28,6 +28,41 @@ class ReadingTests(unittest.TestCase):
         self.assertEqual([p.text for p in layout.passages(0)],
                          ['Dr. Chen met Prof. Shaw.', 'They spoke.'])
 
+    def test_tex_line_blocks_make_one_spoken_sentence(self):
+        # Widely spaced typeset lines can each arrive as a distinct PDF block.
+        lines = ['First point. Track-', 'ing changes across a long run can',
+                 'help explain the result [2]. Next point.']
+        for i, line in enumerate(lines):
+            self.page.insert_text((30, 45 + i * 19), line, fontsize=10)
+        self.assertEqual(len(self.page.get_text('blocks')), 3)
+        layout = layout_for(self.page)
+        passages = list(layout.passages(0))
+        self.assertEqual([p.text for p in passages], [
+            'First point.', 'Tracking changes across a long run can help explain the result [2].',
+            'Next point.'])
+        sentence = passages[1]
+        self.assertEqual(len(list(layout.rectangles(sentence.start, sentence.end))), 3)
+        self.assertEqual(next(layout.passages(0, passages[0].end)), sentence)
+        partial = list(layout.passages(0, layout.text.index('changes'), layout.text.index('result')))
+        self.assertEqual([p.text for p in partial], ['changes across a long run can help explain the'])
+
+    def test_paragraph_heading_and_list_boundaries(self):
+        for text, y, font in [('Observations', 40, 'hebo'), ('Measure the signal', 59, 'helv'),
+                               ('1. Check the sensor', 78, 'helv'), ('Separate paragraph', 110, 'helv')]:
+            self.page.insert_text((30, y), text, fontsize=10, fontname=font)
+        self.assertEqual([p.text for p in layout_for(self.page).passages(0)],
+                         ['Observations', 'Measure the signal', '1.', 'Check the sensor', 'Separate paragraph'])
+
+    def test_long_sentence_is_one_highlight_and_one_passage(self):
+        line = 'The data from the sensor and the reference measurement'
+        rows = [line] * 10 + ['agree with Fig. 2.']
+        for i, text in enumerate(rows):
+            self.page.insert_text((30, 45 + i * 19), text, fontsize=10)
+        layout = layout_for(self.page)
+        passages = list(layout.passages(0))
+        self.assertEqual([p.text for p in passages], [' '.join(rows)])
+        self.assertEqual(len(list(layout.rectangles(passages[0].start, passages[0].end))), len(rows))
+
     def test_rotated_hit_testing_uses_printed_direction(self):
         self.page.insert_text((20,40), 'Every letter stays selectable.')
         for angle in (0,90,180,270):

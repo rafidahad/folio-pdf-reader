@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Read wrapped LaTeX prose as whole sentences, including words hyphenated across printed lines. Sentence highlighting follows the text across those lines.
+
 - Reopen the last PDF at its saved scroll position and resume book narration partway through a sentence. Viewing and listening positions are remembered independently for each PDF.
 
 ## 0.1.0

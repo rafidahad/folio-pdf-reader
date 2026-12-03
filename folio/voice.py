@@ -56,8 +56,17 @@ class Narrator:
         else:
             from piper import SynthesisConfig
             config = SynthesisConfig(length_scale=self.voice.config.length_scale / speed)
-            for chunk in self.voice.synthesize(text, syn_config=config):
-                yield chunk.audio_int16_bytes
+            # Bound Piper inference on unusually long sentences while keeping
+            # their audio and highlight in the same playback passage.
+            while text:
+                end = min(len(text), 480)
+                if end < len(text):
+                    space = text.rfind(' ', 1, end + 1)
+                    if space > 0:
+                        end = space
+                for chunk in self.voice.synthesize(text[:end], syn_config=config):
+                    yield chunk.audio_int16_bytes
+                text = text[end:].lstrip()
 
     def write(self, text, path, speed=1.0):
         with wave.open(str(path), 'wb') as audio:

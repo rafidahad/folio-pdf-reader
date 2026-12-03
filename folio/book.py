@@ -47,28 +47,47 @@ class Layout:
         end = len(self.text) if end is None else end
         chunk = self.text[start:end]
         # Paragraph breaks and sentence boundaries retain offsets in the source.
-        # A title and the name following it should be spoken in one breath.
-        titles = {match.end() for match in re.finditer(
-            r"\b(?:Dr|Mr|Mrs|Ms|Prof|Rev)\.(?=\s+\w)", chunk, flags=re.IGNORECASE)}
-        boundaries = [m.end() for m in re.finditer(r'(?:[.!?。！？]+[”’"\')]*)(?=\s|$)|\n\n+', chunk) if m.end() not in titles]
+        # Keep names and academic references attached to their abbreviations.
+        abbreviations = {match.end() for match in re.finditer(
+            r"\b(?:Dr|Mr|Mrs|Ms|Prof|Rev|Figs?|Eqs?|Refs?|Secs?|i\.e|e\.g)\.(?=\s+\w)", chunk, flags=re.IGNORECASE)}
+        boundaries = [m.end() for m in re.finditer(r'(?:[.!?。！？]+[”’"\')]*)(?=\s|$)|\n\n+', chunk) if m.end() not in abbreviations]
         pos = 0
         for stop in [*boundaries, len(chunk)]:
-            while pos < stop:
-                limit = min(pos + 480, stop)
-                if limit < stop:
-                    gap = chunk.rfind(' ', pos + 1, limit)
-                    if gap > pos:
-                        limit = gap + 1
-                a, b = pos, limit
-                while a < b and chunk[a].isspace():
-                    a += 1
-                while b > a and chunk[b-1].isspace():
-                    b -= 1
-                spoken = re.sub(r'(?<=\w)[-\u00ad]\n(?=\w)', '', chunk[a:b])
-                spoken = ' '.join(spoken.replace('\u00ad', '').split())
-                if spoken and any(c.isalnum() for c in spoken):
-                    yield Passage(page, start+a, start+b, spoken)
-                pos = limit
+            a, b = pos, stop
+            pos = stop
+            while a < b and chunk[a].isspace():
+                a += 1
+            while b > a and chunk[b-1].isspace():
+                b -= 1
+            spoken = re.sub(r'(?<=\w)[-\u00ad][ \t]*\n[ \t]*(?=\w)', '', chunk[a:b])
+            spoken = ' '.join(spoken.replace('\u00ad', '').split())
+            if spoken and any(c.isalnum() for c in spoken):
+                yield Passage(page, start+a, start+b, spoken)
+
+
+def wrapped_block(previous, current):
+    """Recognize adjacent horizontal prose lines emitted as separate PDF blocks."""
+    if previous['dir'] != (1, 0) or current['dir'] != (1, 0):
+        return False
+    a = max(previous['spans'], key=lambda span: len(span['chars']))
+    b = max(current['spans'], key=lambda span: len(span['chars']))
+    em = a['size']
+    baseline_step = b['origin'][1] - a['origin'][1]
+    if (abs(b['size'] - em) > .12 * em or (a['flags'] ^ b['flags']) & pdf.TEXT_FONT_BOLD
+            or not .65 * em <= baseline_step <= 2.05 * em):
+        return False
+    x0, _, x1, _ = previous['bbox']
+    left, _, right, _ = current['bbox']
+    # Allow the first line of a paragraph to outdent onto its continuation.
+    # A new indent, column jump, or short standalone heading starts a new block.
+    if not -3 * em <= left - x0 <= .7 * em:
+        return False
+    if x1 - x0 < .6 * (right - left):
+        tail = ''.join(char['c'] for span in previous['spans'] for char in span['chars'])
+        if not tail.rstrip().endswith(('-', '\u00ad')):
+            return False
+    lead = ''.join(char['c'] for span in current['spans'] for char in span['chars'])[:20]
+    return not re.match(r'^\s*(?:[•‣▪]|[-–—]|\(?\d+[.)])\s+', lead)
 
 
 def reading_order(blocks, width):
@@ -113,11 +132,18 @@ def layout_for(page, textpage=None):
     blocks = reading_order([b for b in raw['blocks'] if b['type'] == 0], raw['width'])
     chars, boxes, lines = [], [], []
     rotation = page.rotation_matrix
+    previous = None
     for block in blocks:
-        if chars:
-            chars.append('\n')
+        text_lines = [line for line in block['lines'] if any(span['chars'] for span in line['spans'])]
+        if not text_lines:
+            continue
+        if previous is not None:
+            # Keep one placeholder per original separator so existing bookmarks
+            # and the printed character rectangles retain their original offsets.
+            chars.append(' ' if wrapped_block(previous, text_lines[0]) else '\n')
             boxes.append(None)
-        for line in block['lines']:
+        previous = text_lines[-1]
+        for line in text_lines:
             start = len(chars)
             for span in line['spans']:
                 for char in span['chars']:
