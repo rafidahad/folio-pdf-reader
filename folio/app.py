@@ -147,6 +147,9 @@ class Reader(QMainWindow):
         stack.addWidget(bar)
         self.pages = Pages()
         stack.addWidget(self.pages,1)
+        self.view_timer = QTimer(self, interval=400, singleShot=True)
+        self.view_timer.timeout.connect(self.save_view)
+        self.pages.verticalScrollBar().valueChanged.connect(lambda _: self.view_timer.start())
         self.selection_btn = button('Play selection',self.play_selection,'selection','play')
         self.selection_btn.setParent(self.pages.viewport())
         self.selection_btn.hide()
@@ -173,7 +176,7 @@ class Reader(QMainWindow):
         menu.addAction('Stop', self.player.stop)
         self.actions.setMenu(menu)
         controls.addWidget(self.actions)
-        self.resume_btn = button('Resume book', lambda: self.read_book(self.resume or (0,0)))
+        self.resume_btn = button('Resume book', self.continue_book)
         controls.addWidget(self.resume_btn)
         self.resume_btn.hide()
         self.status = label('Ready', 'secondary')
@@ -204,6 +207,7 @@ class Reader(QMainWindow):
         controls.addWidget(volume)
         self.player.changed.connect(self.player_state)
         self.player.heard.connect(self.heard)
+        self.player.checkpoint.connect(self.save_audio)
         self.player.finished.connect(self.completed)
         self.player.failed.connect(self.issue)
         for key, fn in [('Ctrl+O', self.open_dialog),('Space',self.toggle),
@@ -211,7 +215,13 @@ class Reader(QMainWindow):
             shortcut = QShortcut(QKeySequence(key),self)
             shortcut.activated.connect(fn)
         self.setStyleSheet(CSS)
-        self.open_book(path or GUIDE)
+        last = self.settings.value('lastDocument', '', type=str)
+        if path:
+            self.open_book(path)
+        if not self.book and last and Path(last).is_file() and str(path) != last:
+            self.open_book(last)
+        if not self.book:
+            self.open_book(GUIDE, remember=False)
 
     def issue(self, message):
         self.status.setText('Needs attention')
@@ -222,7 +232,7 @@ class Reader(QMainWindow):
         if path:
             self.open_book(path)
 
-    def open_book(self, path):
+    def open_book(self, path, remember=True):
         password = ''
         while True:
             try:
@@ -235,6 +245,7 @@ class Reader(QMainWindow):
             except Exception as exc:
                 self.issue(str(exc))
                 return
+        self.save_view()
         self.player.stop()
         for future in self.scans.values():
             future.cancel()
@@ -244,9 +255,31 @@ class Reader(QMainWindow):
         self.book = book
         stat = book.path.stat()
         self.key = 'positions/'+sha256(f'{book.path}:{stat.st_size}:{stat.st_mtime_ns}'.encode()).hexdigest()
-        saved = self.settings.value(self.key,'')
-        self.resume = tuple(map(int,saved.split(','))) if saved else None
-        self.resume_btn.setVisible(bool(self.resume))
+        saved = self.settings.value(self.key, {})
+        # Version 0.1.0 stored only "page,character" at the start of a sentence.
+        if isinstance(saved, str):
+            parts = saved.split(',')
+            saved = dict(zip(('page', 'start'), parts)) if len(parts) == 2 else {}
+        self.audio_mark = saved if isinstance(saved, dict) else {}
+        self.finished_book = bool(self.audio_mark.get('finished'))
+        self.resume = None
+        try:
+            page, start = int(self.audio_mark['page']), int(self.audio_mark['start'])
+            if 0 <= page < len(book.doc) and start >= 0:
+                self.resume = (page, start)
+        except (KeyError, TypeError, ValueError):
+            pass
+        self.resume_btn.setVisible(self.resume is not None)
+        if self.resume:
+            self.resume_btn.setToolTip(f'Continue listening on page {self.resume[0]+1}')
+        view = self.settings.value(self.key + '/view', [])
+        position = (self.resume[0] if self.resume else 0, 0.0)
+        try:
+            page, fraction = int(view[0]), float(view[1])
+            if 0 <= page < len(book.doc) and 0 <= fraction <= 1:
+                position = (page, fraction)
+        except (IndexError, KeyError, TypeError, ValueError):
+            pass
         self.title.setText(book.title)
         self.title.setToolTip(str(book.path))
         self.details.setText(f'{len(book.doc)} pages')
@@ -261,12 +294,19 @@ class Reader(QMainWindow):
             item.setToolTip(f'{title} · Page {page+1}')
             item.setData(Qt.UserRole,page)
             self.outline.addItem(item)
-        self.pages.load(book)
+        self.pages.load(book, position)
+        if remember:
+            self.settings.setValue('lastDocument', str(book.path))
         self.follow.setChecked(True)
-        if self.resume:
-            self.pages.jump(self.resume[0])
         if not self.scans:
-            self.status.setText('Ready to read')
+            self.status.setText('Finished reading' if self.finished_book else 'Ready to read')
+
+    def save_view(self):
+        self.view_timer.stop()
+        if self.book:
+            position = self.pages.position()
+            if position is not None:
+                self.settings.setValue(self.key + '/view', list(position))
 
     def page_changed(self, page):
         self.number.blockSignals(True)
@@ -323,14 +363,27 @@ class Reader(QMainWindow):
                                     self.pages.viewport().height()-self.selection_btn.height()-14)
             self.selection_btn.raise_()
 
-    def start(self, mode, start, end):
+    def start(self, mode, start, end, elapsed_ms=0):
         self.follow.setChecked(True)
-        self.player.start(mode,start,end,self.voices.currentData(),self.speed.currentData())
+        self.player.start(mode,start,end,self.voices.currentData(),self.speed.currentData(),elapsed_ms)
 
-    def read_book(self, start):
+    def continue_book(self):
+        if not self.resume:
+            start = (0, 0) if self.finished_book else self.pages.visible_passage()
+            self.read_book(start)
+            return
+        elapsed = 0
+        if (self.audio_mark.get('voice') == self.voices.currentData()
+                and self.audio_mark.get('speed') == self.speed.currentData()):
+            value = self.audio_mark.get('elapsed_ms', 0)
+            if isinstance(value, int) and value > 0:
+                elapsed = value
+        self.read_book(self.resume, elapsed)
+
+    def read_book(self, start, elapsed_ms=0):
         if self.book:
             self.resume_btn.hide()
-            self.start('book', start, (len(self.book.doc)-1, None))
+            self.start('book', start, (len(self.book.doc)-1, None), elapsed_ms)
 
     def play_selection(self):
         span = self.pages.selection()
@@ -344,7 +397,7 @@ class Reader(QMainWindow):
         elif self.pages.selection():
             self.play_selection()
         elif self.book:
-            self.read_book(self.resume or (self.pages.page_number,0))
+            self.continue_book()
 
     def player_state(self, state):
         self.play.setIcon(icon('pause' if state in ('playing','preparing') else 'play','#fff8e6'))
@@ -356,15 +409,23 @@ class Reader(QMainWindow):
     def heard(self, passage):
         self.pages.highlight(passage,self.follow.isChecked())
         self.status.setText(f'Reading page {passage.page+1}')
-        if self.player.mode == 'book':
-            self.resume = (passage.page,passage.start)
-            self.settings.setValue(self.key, f'{passage.page},{passage.start}')
+
+    def save_audio(self, page, start, elapsed_ms):
+        self.resume = (page, start)
+        self.finished_book = False
+        self.audio_mark = dict(page=page, start=start, elapsed_ms=elapsed_ms,
+                               voice=self.player.voice, speed=self.player.speed)
+        self.settings.setValue(self.key, self.audio_mark)
+        self.resume_btn.setToolTip(f'Continue listening on page {page+1}')
 
     def completed(self, mode):
         self.status.setText('Finished reading')
         if mode == 'book':
-            self.settings.remove(self.key)
+            self.finished_book = True
+            self.audio_mark = {'finished': True}
+            self.settings.setValue(self.key, self.audio_mark)
             self.resume = None
+            self.resume_btn.hide()
 
     def skip(self, direction):
         if not self.book:
@@ -518,6 +579,7 @@ class Reader(QMainWindow):
             job = self.export_job
             self.cancel_export()
             job.waitForFinished(3000)
+        self.save_view()
         self.player.close()
         self.scan_timer.stop()
         self.ocr_pool.shutdown(wait=False,cancel_futures=True)

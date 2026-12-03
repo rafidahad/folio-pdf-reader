@@ -46,6 +46,8 @@ Open **Folio** from your desktop's applications menu. A book-and-wave icon ident
 ./run.sh "/path/to/your book.pdf"
 ```
 
+On first launch Folio displays its reading guide. On later launches it restores your last available PDF and viewing position. Playback starts when you press **Space**.
+
 To check the installation, select a line in the included reading guide and press **Ctrl+Enter**. You should hear the selected text and see it highlighted. Choose **Read aloud → Read whole PDF** to test both pages. You can repeat this check offline.
 
 ## Updating and removing the app

@@ -12,6 +12,7 @@ from .voice import Narrator
 class Playback(QObject):
     changed = Signal(str)
     heard = Signal(object)
+    checkpoint = Signal(int, int, int)
     finished = Signal(str)
     failed = Signal(str)
 
@@ -26,6 +27,7 @@ class Playback(QObject):
         self.buffer = None
         self.queue = deque()
         self.current = None
+        self.audible = False
         self.state = 'idle'
         self.mode = None
         self.timer = QTimer(self, interval=35)
@@ -35,11 +37,12 @@ class Playback(QObject):
         self.state = value
         self.changed.emit(value)
 
-    def start(self, mode, start, end, voice, speed):
+    def start(self, mode, start, end, voice, speed, elapsed_ms=0):
         self.stop()
         self.mode, self.cursor, self.end = mode, start, end
         self.begin = start
         self.voice, self.speed = voice, speed
+        self.resume_ms = elapsed_ms
         self.exhausted = False
         if QMediaDevices.defaultAudioOutput().isNull():
             self.failed.emit('Connect an audio output and try again. Audiobook export is available offline.')
@@ -50,6 +53,7 @@ class Playback(QObject):
         media = self.media = QMediaPlayer(self)
         media.setAudioOutput(self.output)
         media.mediaStatusChanged.connect(lambda status: self.media_status(media, status))
+        media.positionChanged.connect(lambda _: self.save_position() if media is self.media else None)
         media.errorOccurred.connect(lambda _err, msg: self.error(msg) if self.media is media else None)
         self.set_state('preparing')
         self.timer.start()
@@ -60,15 +64,18 @@ class Playback(QObject):
         if self.output:
             self.output.setVolume(volume)
 
-    def render(self, passage, voice, speed):
+    def render(self, passage, voice, speed, elapsed_ms=0):
         if voice != self.loaded_voice:
             self.narrator = Narrator(voice)
             self.loaded_voice = voice
         memory = BytesIO()
         with wave.open(memory, 'wb') as wav:
             wav.setparams((1, 2, self.narrator.rate, 0, 'NONE', ''))
+            remaining = 2 * (elapsed_ms * self.narrator.rate // 1000)
             for pcm in self.narrator.samples(passage.text, speed):
-                wav.writeframesraw(pcm)
+                skip = min(remaining, len(pcm))
+                remaining -= skip
+                wav.writeframesraw(pcm[skip:])
             frames = wav.getnframes()
         return memory.getvalue() if frames else b''
 
@@ -97,7 +104,8 @@ class Playback(QObject):
                 passage = self.next_passage()
                 if passage is None:
                     break
-                self.queue.append((passage, self.pool.submit(self.render, passage, self.voice, self.speed)))
+                offset = self.resume_ms if (passage.page, passage.start) == self.begin else 0
+                self.queue.append((passage, self.pool.submit(self.render, passage, self.voice, self.speed, offset)))
             if self.current:
                 return
             if not self.queue:
@@ -114,6 +122,9 @@ class Playback(QObject):
             if not audio:
                 return
             self.current = passage
+            self.current_ms = self.resume_ms if (passage.page, passage.start) == self.begin else 0
+            self.audible = False
+            self.last_second = -1
             previous = self.buffer
             self.buffer = QBuffer(self)
             self.buffer.setData(QByteArray(audio))
@@ -129,11 +140,23 @@ class Playback(QObject):
         if media is not self.media or not self.current:
             return
         if status == QMediaPlayer.BufferedMedia and self.state != 'paused':
+            self.audible = True
             self.set_state('playing')
             self.heard.emit(self.current)
+            self.save_position()
         elif status == QMediaPlayer.EndOfMedia:
+            if self.mode == 'book' and self.audible:
+                self.checkpoint.emit(self.current.page, self.current.end, 0)
+            self.audible = False
             self.current = None
             self.set_state('preparing')
+
+    def save_position(self, force=False):
+        if self.mode == 'book' and self.current and self.media and self.audible:
+            elapsed = self.current_ms + self.media.position()
+            if force or elapsed // 1000 != self.last_second:
+                self.last_second = elapsed // 1000
+                self.checkpoint.emit(self.current.page, self.current.start, elapsed)
 
     def toggle(self):
         if self.state == 'paused':
@@ -143,12 +166,15 @@ class Playback(QObject):
         elif self.state != 'idle':
             self.set_state('paused')
             self.media.pause()
+            self.save_position(force=True)
 
     def error(self, message):
         self.stop()
         self.failed.emit(message or 'Playback failed.')
 
     def stop(self):
+        self.save_position(force=True)
+        self.audible = False
         self.timer.stop()
         for _, future in self.queue:
             future.cancel()

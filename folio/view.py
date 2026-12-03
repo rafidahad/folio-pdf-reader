@@ -31,17 +31,19 @@ class Pages(QGraphicsView):
         self.anchor = self.tip = self.spoken = None
         self.dragging = False
         self.page_number = 0
+        self.pending_view = None
         self.verticalScrollBar().sliderPressed.connect(self.browse)
 
-    def load(self, book):
+    def load(self, book, position=(0, 0.0)):
         self.book = book
         self.sizes = [book.doc[n].rect for n in range(len(book.doc))]
         self.cache.clear()
         self.anchor = self.tip = self.spoken = None
         self.page_number = 0
         self.arrange()
-        self.verticalScrollBar().setValue(0)
-        self.pageChanged.emit(0)
+        self.pending_view = position if not self.isVisible() else None
+        self.restore_position(position)
+        self.pageChanged.emit(self.page_number)
         self.selected.emit(False)
 
     def arrange(self):
@@ -63,8 +65,43 @@ class Pages(QGraphicsView):
         self.zoomChanged.emit('Fit width' if self.factor is None else f'{s:.0%}')
 
     def resizeEvent(self, event):
+        position = self.position()
         super().resizeEvent(event)
         self.arrange()
+        if position is not None:
+            self.restore_position(position)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self.pending_view is not None:
+            self.restore_position(self.pending_view)
+            self.pending_view = None
+
+    def position(self):
+        if self.pending_view is not None:
+            return self.pending_view
+        if self.rects:
+            y = self.mapToScene(0, 0).y() + 16
+            page = self.page_at(y)
+            rect = self.rects[page]
+            return page, max(0.0, min(1.0, (y - rect.top()) / rect.height()))
+
+    def visible_passage(self):
+        page = self.page_number
+        layout = self.book.layout(page)
+        visible = self.mapToScene(self.viewport().rect()).boundingRect()
+        for start, _, bounds, _ in layout.lines:
+            if self.mapped(page, pdf.Rect(bounds)).intersects(visible):
+                for passage in layout.passages(page):
+                    if passage.end > start:
+                        return page, passage.start
+        return page, 0
+
+    def restore_position(self, position):
+        page, fraction = position
+        rect = self.rects[page]
+        self.verticalScrollBar().setValue(round(rect.top() + fraction * rect.height() - 16))
+        self.update_page()
 
     def zoom(self, step):
         if not self.rects:

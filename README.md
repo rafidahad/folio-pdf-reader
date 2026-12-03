@@ -25,7 +25,7 @@ Open **Folio** from your app menu or choose **Open With → Folio** on a PDF. Th
 
 Heart and Michael speak American English. Emma and George speak British English. Compatible Piper voices can be imported from local ONNX files. [Hear the default Heart voice](output/audio/Heart%20preview.wav).
 
-Folio remembers your last sentence when you reopen a PDF. Scanned pages use local English OCR. Reading order on complex tables and uneven columns can vary, and a manual selection can help.
+Launch Folio to reopen your last PDF at its saved scroll position. Press **Space** or **Resume book** to continue continuous narration from the saved point within the sentence. If you change the voice or speed, Folio resumes at the start of that sentence. With no listening bookmark, **Space** reads from the visible text. Scanned pages use local English OCR. Reading order on complex tables and uneven columns can vary, and a manual selection can help.
 
 ## Participate
 
