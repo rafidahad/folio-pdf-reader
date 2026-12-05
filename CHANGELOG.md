@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Run Folio on Windows 10 and 11, as the standalone program `Folio.exe` or from a source checkout. Setup adds Folio to the Start menu and to the **Open with** menu of PDF files.
+
+- Import Piper voices on systems whose default text encoding is not UTF-8.
+
+- Cancel an audiobook export promptly on every platform, and keep its encoder from opening a console window on Windows.
+
+- Keep dialogs readable when the desktop uses a dark color scheme.
+
+- Read every name in the narration voice and speed menus. Their rows were painted in the menu box's own colors, which left the voice names light on a light background and gave the current speed no visible highlight.
+
 - Read wrapped LaTeX prose as whole sentences, including words hyphenated across printed lines. Sentence highlighting follows the text across those lines.
 
 - Reopen the last PDF at its saved scroll position and resume book narration partway through a sentence. Viewing and listening positions are remembered independently for each PDF.

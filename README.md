@@ -1,6 +1,6 @@
 # Folio
 
-Folio is a Linux desktop PDF reader for people who want to listen while they read. Drag across a passage to hear it once, or let Folio narrate an entire book while highlighting each sentence on the original page. Speech, English OCR, and audiobook export run on your computer.
+Folio is a desktop PDF reader for Linux and Windows for people who want to listen while they read. Drag across a passage to hear it once, or let Folio narrate an entire book while highlighting each sentence on the original page. Speech, English OCR, and audiobook export run on your computer.
 
 ## Install on Linux
 
@@ -14,6 +14,10 @@ cd ~/.local/opt/folio-pdf-reader
 ```
 
 Open **Folio** from your app menu or choose **Open With → Folio** on a PDF. The launcher points to your installation folder. Keep that folder in place. The [installation guide](docs/INSTALL.md) also covers installing a numbered release without Git, prerequisites, updates, and removal.
+
+## Run on Windows
+
+Windows 10 and 11 users can run the standalone **Folio.exe** without installing Python. Download `Folio-<version>-windows-x64.zip` from [Folio releases](https://github.com/rafidahad/folio-pdf-reader/releases), extract it, and open `Folio.exe`. Double-click **Add Folio to Start menu.cmd** in the same folder to add Folio to the Start menu and to the **Open with** menu of PDF files. To build the program from a checkout, or to install from source instead, see the [Windows guide](docs/INSTALL-WINDOWS.md).
 
 ## Try your first book
 

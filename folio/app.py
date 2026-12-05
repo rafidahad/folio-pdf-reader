@@ -3,7 +3,6 @@ from hashlib import sha256
 import json
 import multiprocessing
 from pathlib import Path
-import sys
 from tempfile import TemporaryDirectory
 
 from PySide6.QtCore import QProcess, QSettings, Qt, QTimer
@@ -15,12 +14,12 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
-from . import APP_ID
 from .book import Book, Layout, PasswordRequired, recognize
 from .player import Playback
-from .style import CSS, icon
+from .runtime import ICON, ROOT, worker_command
+from .style import CSS, follow_list_palette, icon
 from .view import Pages
-from .voice import BUILTIN_VOICES, DEFAULT_VOICE, PIPER_VOICE, ROOT
+from .voice import BUILTIN_VOICES, DEFAULT_VOICE, PIPER_VOICE
 
 GUIDE = ROOT / 'output/pdf/Reading by ear.pdf'
 
@@ -64,7 +63,7 @@ class Reader(QMainWindow):
         self.scan_timer = QTimer(self, interval=120)
         self.scan_timer.timeout.connect(self.check_scans)
         self.setWindowTitle('Folio')
-        app_icon = QIcon(str(ROOT / 'packaging/linux' / f'{APP_ID}.svg'))
+        app_icon = QIcon(str(ICON))
         QApplication.setWindowIcon(app_icon)
         self.setWindowIcon(app_icon)
         self.resize(1160, 820)
@@ -125,6 +124,7 @@ class Reader(QMainWindow):
         chosen = self.voices.findData(self.saved_voice)
         self.voices.setCurrentIndex(max(0, chosen))
         self.voices.activated.connect(self.voice_selected)
+        follow_list_palette(self.voices)
         column.addWidget(self.voices)
         column.addWidget(label('Runs on this device','muted'))
 
@@ -192,6 +192,7 @@ class Reader(QMainWindow):
         for rate in (.75,1.,1.25,1.5,1.75,2.):
             self.speed.addItem(f'{rate:g}×',rate)
         self.speed.setCurrentIndex(max(0,self.speed.findData(self.settings.value('speed',1.,type=float))))
+        follow_list_palette(self.speed)
         self.speed.activated.connect(self.settings_changed)
         controls.addWidget(self.speed)
         speaker = label('')
@@ -506,7 +507,10 @@ class Reader(QMainWindow):
                     f'Replace {self.destination.name}?') != QMessageBox.Yes:
                 return
         try:
-            self.export_temp = TemporaryDirectory(prefix='.folio-',dir=self.destination.parent)
+            # On Windows the encoder can still hold the temporary audio file
+            # briefly after a cancellation, so a failed cleanup is not fatal.
+            self.export_temp = TemporaryDirectory(prefix='.folio-',dir=self.destination.parent,
+                                                  ignore_cleanup_errors=True)
         except OSError as exc:
             self.issue(str(exc))
             return
@@ -521,14 +525,14 @@ class Reader(QMainWindow):
         job.setWorkingDirectory(str(ROOT))
         job.readyReadStandardOutput.connect(self.export_progress)
         job.finished.connect(self.export_finished)
-        job.start(sys.executable,['-m','folio.export'])
+        job.start(*worker_command('folio.export'))
         if not job.waitForStarted(2000):
             self.export_finished(-1)
             return
         args = dict(path=str(self.book.path),password=self.book.password,voice=self.voices.currentData(),
                     speed=self.speed.currentData(),folder=self.export_temp.name)
         job.write((json.dumps(args)+'\n').encode())
-        job.closeWriteChannel()
+        # stdin stays open: it is the cancel channel that cancel_export() speaks into.
 
     def export_progress(self):
         while self.export_job and self.export_job.canReadLine():
@@ -539,7 +543,11 @@ class Reader(QMainWindow):
     def cancel_export(self):
         if self.export_job:
             self.export_cancelled = True
-            self.export_job.terminate()
+            job = self.export_job
+            job.write(b'stop\n')
+            # The worker stops its encoder on request. A worker still inside a long
+            # synthesis is then forced, by which time that encoder is already gone.
+            QTimer.singleShot(3000,lambda: job.kill() if self.export_job is job else None)
 
     def export_finished(self, code, *_):
         job, self.export_job = self.export_job, None
@@ -578,7 +586,13 @@ class Reader(QMainWindow):
                 return
             job = self.export_job
             self.cancel_export()
-            job.waitForFinished(3000)
+            if not job.waitForFinished(3000):
+                # No event loop is left to finish the job, so do it here rather
+                # than leave the export folder beside the user's audiobook.
+                job.kill()
+                job.waitForFinished(1000)
+                self.export_job = None
+            self.export_temp.cleanup()
         self.save_view()
         self.player.close()
         self.scan_timer.stop()
