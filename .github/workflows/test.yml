@@ -1,4 +1,4 @@
-name: Linux checks
+name: Checks
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
@@ -26,3 +26,47 @@ jobs:
           desktop-file-validate "$XDG_DATA_HOME/applications/io.github.rafidahad.Folio.desktop"
           python scripts/desktop.py --uninstall
           test ! -e "$XDG_DATA_HOME/applications/io.github.rafidahad.Folio.desktop"
+  test-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run reader tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m unittest discover -s tests -v
+      - name: Check desktop integration
+        run: |
+          python folio.pyw --register
+          if ((Get-ItemProperty 'HKCU:\Software\Classes\Folio.PDF\Application').ApplicationName -ne 'Folio') { exit 1 }
+          if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Folio.lnk")) { exit 1 }
+          python folio.pyw --unregister
+          if (Test-Path 'HKCU:\Software\Classes\Folio.PDF') { exit 1 }
+          if (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Folio.lnk") { exit 1 }
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Install dependencies and build tools
+        run: python -m pip install -r requirements.txt -r packaging/windows/requirements-build.txt
+      - name: Download the narration model
+        run: python scripts/fetch_models.py
+      - name: Build and test the Windows program
+        run: python scripts/build_windows.py
+      - name: Keep the program
+        uses: actions/upload-artifact@v4
+        with:
+          name: Folio-windows
+          path: |
+            dist/windows/*.zip
+            dist/windows/SHA256SUMS-windows
+          retention-days: 14
