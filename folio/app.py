@@ -505,7 +505,10 @@ class Reader(QMainWindow):
                     f'Replace {self.destination.name}?') != QMessageBox.Yes:
                 return
         try:
-            self.export_temp = TemporaryDirectory(prefix='.folio-',dir=self.destination.parent)
+            # On Windows the encoder can still hold the temporary audio file
+            # briefly after a cancellation, so a failed cleanup is not fatal.
+            self.export_temp = TemporaryDirectory(prefix='.folio-',dir=self.destination.parent,
+                                                  ignore_cleanup_errors=True)
         except OSError as exc:
             self.issue(str(exc))
             return
@@ -527,7 +530,7 @@ class Reader(QMainWindow):
         args = dict(path=str(self.book.path),password=self.book.password,voice=self.voices.currentData(),
                     speed=self.speed.currentData(),folder=self.export_temp.name)
         job.write((json.dumps(args)+'\n').encode())
-        job.closeWriteChannel()
+        # stdin stays open: it is the cancel channel that cancel_export() speaks into.
 
     def export_progress(self):
         while self.export_job and self.export_job.canReadLine():
@@ -538,7 +541,11 @@ class Reader(QMainWindow):
     def cancel_export(self):
         if self.export_job:
             self.export_cancelled = True
-            self.export_job.terminate()
+            job = self.export_job
+            job.write(b'stop\n')
+            # The worker stops its encoder on request. A worker still inside a long
+            # synthesis is then forced, by which time that encoder is already gone.
+            QTimer.singleShot(3000,lambda: job.kill() if self.export_job is job else None)
 
     def export_finished(self, code, *_):
         job, self.export_job = self.export_job, None
@@ -577,7 +584,13 @@ class Reader(QMainWindow):
                 return
             job = self.export_job
             self.cancel_export()
-            job.waitForFinished(3000)
+            if not job.waitForFinished(3000):
+                # No event loop is left to finish the job, so do it here rather
+                # than leave the export folder beside the user's audiobook.
+                job.kill()
+                job.waitForFinished(1000)
+                self.export_job = None
+            self.export_temp.cleanup()
         self.save_view()
         self.player.close()
         self.scan_timer.stop()
