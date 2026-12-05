@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 from .book import Book, Layout, PasswordRequired, recognize
 from .player import Playback
 from .runtime import ICON, ROOT, worker_command
-from .style import CSS, icon
+from .style import CSS, follow_list_palette, icon
 from .view import Pages
 from .voice import BUILTIN_VOICES, DEFAULT_VOICE, PIPER_VOICE
 
@@ -124,6 +124,7 @@ class Reader(QMainWindow):
         chosen = self.voices.findData(self.saved_voice)
         self.voices.setCurrentIndex(max(0, chosen))
         self.voices.activated.connect(self.voice_selected)
+        follow_list_palette(self.voices)
         column.addWidget(self.voices)
         column.addWidget(label('Runs on this device','muted'))
 
@@ -191,6 +192,7 @@ class Reader(QMainWindow):
         for rate in (.75,1.,1.25,1.5,1.75,2.):
             self.speed.addItem(f'{rate:g}×',rate)
         self.speed.setCurrentIndex(max(0,self.speed.findData(self.settings.value('speed',1.,type=float))))
+        follow_list_palette(self.speed)
         self.speed.activated.connect(self.settings_changed)
         controls.addWidget(self.speed)
         speaker = label('')

@@ -1,5 +1,6 @@
 from PySide6.QtCore import Qt, QPointF, QRectF
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QPolygonF
+from PySide6.QtWidgets import QStyleOptionViewItem, QStyledItemDelegate
 
 GREEN = '#28483d'
 
@@ -47,6 +48,30 @@ def icon(name, color=GREEN, size=22):
     return QIcon(pix)
 
 
+class ListPalette(QStyledItemDelegate):
+    """Paint the rows of a popup list in the list's own stylesheet colours.
+
+    Qt paints the rows of a combobox popup with the combobox's colours instead, so
+    the light text of a combobox on the dark sidebar would vanish on a light popup.
+    """
+    def __init__(self, view):
+        super().__init__(view)
+        self.sizer = view.itemDelegate()  # the combobox's own delegate keeps sizing the rows
+
+    def paint(self, painter, option, index):
+        option = QStyleOptionViewItem(option)
+        option.palette = self.parent().palette()
+        super().paint(painter, option, index)
+
+    def sizeHint(self, option, index):
+        return self.sizer.sizeHint(option, index)
+
+
+def follow_list_palette(combo):
+    view = combo.view()
+    view.setItemDelegate(ListPalette(view))
+
+
 CSS = """
 QWidget { color: #233c33; font-family: Lato, sans-serif; font-size: 14px; }
 QMainWindow, #root { background: #fafaf6; }
@@ -63,6 +88,7 @@ QMainWindow, #root { background: #fafaf6; }
 #sidebar #muted { color: #c5d4c9; font-size: 12px; }
 #sidebar QComboBox { background: #2f4b3d; color: #f3f5ee; border: 1px solid #60796a; }
 #sidebar QComboBox QAbstractItemView { color: #213d32; background: #f5f7f1; }
+QComboBox QAbstractItemView { selection-background-color: #3e5d4b; selection-color: #fff9e9; }
 QListWidget { background: transparent; border: 0; outline: none; color: #dfebe0; }
 QListWidget::item { padding: 9px 6px; border-radius: 5px; }
 QListWidget::item:selected { color: #fff9e9; background: #3e5d4b; }

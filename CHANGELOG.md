@@ -10,6 +10,8 @@
 
 - Keep dialogs readable when the desktop uses a dark color scheme.
 
+- Read every name in the narration voice and speed menus. Their rows were painted in the menu box's own colors, which left the voice names light on a light background and gave the current speed no visible highlight.
+
 - Read wrapped LaTeX prose as whole sentences, including words hyphenated across printed lines. Sentence highlighting follows the text across those lines.
 
 - Reopen the last PDF at its saved scroll position and resume book narration partway through a sentence. Viewing and listening positions are remembered independently for each PDF.
