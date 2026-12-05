@@ -3,7 +3,6 @@ from hashlib import sha256
 import json
 import multiprocessing
 from pathlib import Path
-import sys
 from tempfile import TemporaryDirectory
 
 from PySide6.QtCore import QProcess, QSettings, Qt, QTimer
@@ -15,12 +14,12 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
-from . import APP_ID
 from .book import Book, Layout, PasswordRequired, recognize
 from .player import Playback
+from .runtime import ICON, ROOT, worker_command
 from .style import CSS, icon
 from .view import Pages
-from .voice import BUILTIN_VOICES, DEFAULT_VOICE, PIPER_VOICE, ROOT
+from .voice import BUILTIN_VOICES, DEFAULT_VOICE, PIPER_VOICE
 
 GUIDE = ROOT / 'output/pdf/Reading by ear.pdf'
 
@@ -64,7 +63,7 @@ class Reader(QMainWindow):
         self.scan_timer = QTimer(self, interval=120)
         self.scan_timer.timeout.connect(self.check_scans)
         self.setWindowTitle('Folio')
-        app_icon = QIcon(str(ROOT / 'packaging/linux' / f'{APP_ID}.svg'))
+        app_icon = QIcon(str(ICON))
         QApplication.setWindowIcon(app_icon)
         self.setWindowIcon(app_icon)
         self.resize(1160, 820)
@@ -521,7 +520,7 @@ class Reader(QMainWindow):
         job.setWorkingDirectory(str(ROOT))
         job.readyReadStandardOutput.connect(self.export_progress)
         job.finished.connect(self.export_finished)
-        job.start(sys.executable,['-m','folio.export'])
+        job.start(*worker_command('folio.export'))
         if not job.waitForStarted(2000):
             self.export_finished(-1)
             return

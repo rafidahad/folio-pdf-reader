@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 import wave
 
-ROOT = Path(__file__).resolve().parent.parent
+from .runtime import ROOT
 MODEL_DIR = ROOT / 'voices/kokoro'
 PIPER_VOICE = ROOT / 'voices/en_US-lessac-medium.onnx'
 DEFAULT_VOICE = 'kokoro:af_heart'
