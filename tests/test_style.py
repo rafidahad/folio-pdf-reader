@@ -60,6 +60,9 @@ class DropdownTests(unittest.TestCase):
             str(Path(tmp.name) / 'state.ini'), QSettings.IniFormat))
         settings.start()
         self.addCleanup(settings.stop)
+        offline = QSettings(str(Path(tmp.name) / 'state.ini'), QSettings.IniFormat)
+        offline.setValue('checkUpdates', False)  # the test does not ask the network for releases
+        offline.sync()
         reader = Reader(None)
         self.addCleanup(reader.close)
         reader.show()

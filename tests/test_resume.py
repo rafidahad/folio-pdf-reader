@@ -26,6 +26,9 @@ class SessionTests(unittest.TestCase):
         factory = patch('folio.app.QSettings', side_effect=lambda *_: QSettings(str(settings), QSettings.IniFormat))
         factory.start()
         self.addCleanup(factory.stop)
+        offline = QSettings(str(settings), QSettings.IniFormat)
+        offline.setValue('checkUpdates', False)  # the tests do not ask the network for releases
+        offline.sync()
         # A failed open would otherwise wait forever on a modal dialog.
         dialog = patch.object(Reader,'issue',side_effect=lambda message: self.fail(message))
         dialog.start()

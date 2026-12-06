@@ -67,3 +67,5 @@ You can then delete the project folder, including its virtual environment and do
 | Missing voice or checksum error | Rerun `install.ps1` with internet access. Setup checks both assets against the expected SHA-256 values before using them. |
 | Start menu icon missing after moving the folder | Run `install.ps1` or **Add Folio to Start menu.cmd** again from the permanent location. The shortcut and registry entries point there. |
 | No sound | Check Folio's volume and the active output device in Windows sound settings. Use **Export audio** to check narration independently of that device. |
+| A window about a new version opens | Folio asks the project's releases page for a newer version when it starts, at most once a day. Clear **Check for updates when Folio starts** in that window. |
+| A window says Folio was updated | Folio shows it once after its files were replaced by a newer build, with the list of changes. It does not come back until the next update. |

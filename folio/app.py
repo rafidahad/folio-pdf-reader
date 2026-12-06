@@ -1,12 +1,14 @@
 from concurrent.futures import ProcessPoolExecutor
+from datetime import date
 from hashlib import sha256
 import json
 import multiprocessing
 from pathlib import Path
+import threading
 from tempfile import TemporaryDirectory
 
-from PySide6.QtCore import QProcess, QSettings, Qt, QTimer
-from PySide6.QtGui import QIcon, QKeySequence, QShortcut
+from PySide6.QtCore import QProcess, QSettings, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout,
     QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
@@ -14,10 +16,12 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+from . import __version__
 from .book import Book, Layout, PasswordRequired, recognize
 from .player import Playback
 from .runtime import ICON, ROOT, worker_command
 from .style import CSS, follow_list_palette, icon
+from .update import build, latest_release, newer, notes
 from .view import Pages
 from .voice import BUILTIN_VOICES, DEFAULT_VOICE, PIPER_VOICE
 
@@ -52,7 +56,24 @@ def button(text, slot, name='', glyph=None, hint=None):
     return item
 
 
+def release_prompt(parent, tag, page, checking):
+    """What to do about a newer release. The answer is the button that was clicked."""
+    box = QMessageBox(QMessageBox.Information, 'Update available',
+                      f'Folio {tag.removeprefix("v")} is available. This is Folio {__version__}.', parent=parent)
+    box.setInformativeText(f'Get the new version from {page}')
+    box.opened = box.addButton('Open the releases page', QMessageBox.AcceptRole)
+    box.skipped = box.addButton('Skip this version', QMessageBox.ActionRole)
+    box.addButton('Remind me tomorrow', QMessageBox.RejectRole)
+    # PySide leaves a checkbox made here owned by Python, so the box must hold on to it as well.
+    box.check = QCheckBox('Check for updates when Folio starts')
+    box.setCheckBox(box.check)
+    box.check.setChecked(checking)
+    return box
+
+
 class Reader(QMainWindow):
+    release_checked = Signal(object)
+
     def __init__(self, path=None):
         super().__init__()
         self.settings = QSettings('FolioReader', 'Folio')
@@ -223,6 +244,47 @@ class Reader(QMainWindow):
             self.open_book(last)
         if not self.book:
             self.open_book(GUIDE, remember=False)
+        self.release_checked.connect(self.release_found)
+        self.announce_build()
+        self.check_for_release()
+
+    def announce_build(self):
+        """Say what changed once the files in use have been replaced by a newer build."""
+        current, description = build()
+        known = self.settings.value('knownBuild', '', type=str)
+        self.settings.setValue('knownBuild', current)
+        if known and known != current:
+            QMessageBox.information(self, 'Folio was updated', f'{description}\n\n{notes()}')
+
+    def check_for_release(self):
+        """Ask the project's releases, at most once a day, whether a newer version exists."""
+        if (not self.settings.value('checkUpdates', True, type=bool)
+                or self.settings.value('releaseChecked') == date.today().isoformat()):
+            return
+        threading.Thread(target=self.fetch_release, daemon=True).start()
+
+    def fetch_release(self):
+        try:
+            release = latest_release()
+        except (OSError, ValueError, KeyError):  # offline, rate-limited, or nothing published yet
+            release = None
+        self.release_checked.emit(release)
+
+    def release_found(self, release):
+        if not release:
+            return  # nothing was learned, so ask again next time Folio starts
+        tag, page = release
+        self.settings.setValue('releaseChecked', date.today().isoformat())
+        checking = self.settings.value('checkUpdates', True, type=bool)
+        if newer(tag) and tag != self.settings.value('skippedRelease', '', type=str):
+            prompt = release_prompt(self, tag, page, checking)
+            prompt.exec()
+            if prompt.checkBox().isChecked() != checking:
+                self.settings.setValue('checkUpdates', prompt.checkBox().isChecked())
+            if prompt.clickedButton() is prompt.opened:
+                QDesktopServices.openUrl(QUrl(page))
+            elif prompt.clickedButton() is prompt.skipped:
+                self.settings.setValue('skippedRelease', tag)
 
     def issue(self, message):
         self.status.setText('Needs attention')

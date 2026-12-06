@@ -31,6 +31,10 @@ Heart and Michael speak American English. Emma and George speak British English.
 
 Launch Folio to reopen your last PDF at its saved scroll position. Press **Space** or **Resume book** to continue continuous narration from the saved point within the sentence. If you change the voice or speed, Folio resumes at the start of that sentence. With no listening bookmark, **Space** reads from the visible text. Scanned pages use local English OCR. Reading order on complex tables and uneven columns can vary, and a manual selection can help.
 
+## Updates
+
+When it starts, Folio asks the project's releases page, at most once a day, whether a newer version exists, and opens a window when there is one. Clear **Check for updates when Folio starts** in that window to stop. Nothing else Folio does needs a connection. After Folio has been replaced by a newer build, it says so the next time it opens and lists what changed.
+
 ## Participate
 
 Report a problem or suggest a feature in [GitHub Issues](https://github.com/rafidahad/folio-pdf-reader/issues). To work on the code, see [Contributing](CONTRIBUTING.md). Maintainers can follow the [release guide](docs/RELEASING.md). User-visible changes are listed in the [changelog](CHANGELOG.md).

@@ -9,7 +9,6 @@ from PyInstaller.utils.win32 import versioninfo
 
 ROOT = os.path.abspath(os.path.join(SPECPATH, '..', '..'))
 sys.path.insert(0, ROOT)
-from folio import __version__  # noqa: E402
 
 # Files the application reaches through folio.runtime.ROOT keep their relative path.
 BUNDLED = [
@@ -20,6 +19,7 @@ BUNDLED = [
     ('ocr', 'COPYRIGHT'),
     ('output', 'pdf', 'Reading by ear.pdf'),
     ('packaging', 'windows', 'Folio.ico'),
+    ('CHANGELOG.md',),
 ]
 
 # The phonemizers load a native library and language data that no import reveals.
@@ -35,7 +35,7 @@ def shipped(*parts):
     source = os.path.join(ROOT, *parts)
     if not os.path.isfile(source):
         raise SystemExit(f'{source} is missing. Run scripts/fetch_models.py first.')
-    return source, os.path.join(*parts[:-1])
+    return source, os.path.join(*parts[:-1]) if len(parts) > 1 else '.'
 
 
 def unique(groups):
