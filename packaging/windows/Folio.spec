@@ -9,6 +9,15 @@ from PyInstaller.utils.win32 import versioninfo
 
 ROOT = os.path.abspath(os.path.join(SPECPATH, '..', '..'))
 sys.path.insert(0, ROOT)
+import _ssl  # noqa: E402
+from folio import __version__  # noqa: E402
+
+# Tool folders on PATH, Git for Windows among them, carry OpenSSL libraries under the names
+# Python uses but built from other releases. Hand PyInstaller the ones beside Python's own
+# _ssl module, or it may bundle those instead and the program cannot speak https.
+OPENSSL = os.path.dirname(_ssl.__file__)
+OPENSSL = [(os.path.join(OPENSSL, name), '.') for name in os.listdir(OPENSSL)
+           if name.endswith('.dll') and name.startswith(('libssl-3', 'libcrypto-3'))]
 
 # Files the application reaches through folio.runtime.ROOT keep their relative path.
 BUNDLED = [
@@ -51,7 +60,7 @@ def unique(groups):
 
 datas = unique([[shipped(*parts) for parts in BUNDLED]] + COLLECTED)
 
-a = Analysis([os.path.join(ROOT, 'folio.pyw')], pathex=[ROOT], binaries=[], datas=datas,
+a = Analysis([os.path.join(ROOT, 'folio.pyw')], pathex=[ROOT], binaries=OPENSSL, datas=datas,
              # The frozen launcher reaches the export worker through runpy, not an import.
              hiddenimports=['folio.export'], hookspath=[], runtime_hooks=[], excludes=[],
              noarchive=False)

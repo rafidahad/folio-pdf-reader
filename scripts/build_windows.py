@@ -7,6 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 import platform
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -42,6 +43,15 @@ def prove_narration(command):
             raise SystemExit(f'The built program could not export its reading guide (exit {code}).')
 
 
+def prove_https(command):
+    """The built program must reach the project's releases, which it does over https."""
+    result = subprocess.run([*command, 'update'], capture_output=True, text=True, timeout=120,
+                            creationflags=hidden_window())
+    if result.returncode or not result.stdout.startswith('v'):
+        raise SystemExit('The built program cannot look up the newest release:\n'
+                         + (result.stderr.strip() or result.stdout.strip()))
+
+
 def add_shortcuts(folder):
     """Double-clickable ways to add or remove the Start menu entry."""
     for name, flag in (('Add Folio to Start menu.cmd', '--register'),
@@ -60,14 +70,20 @@ def main():
     from folio import __version__
 
     dist = ROOT / 'dist/windows'
+    folder = dist / 'Folio'
+    if folder.exists():
+        try:
+            shutil.rmtree(folder)  # PyInstaller would do it too, but with a traceback when it cannot
+        except OSError as error:
+            raise SystemExit(f'Close Folio and any Explorer window showing {folder}, then build again.\n{error}')
     subprocess.run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean',
                     '--distpath', str(dist), '--workpath', str(ROOT / 'build/windows'),
                     str(ROOT / 'packaging/windows/Folio.spec')], check=True, cwd=ROOT)
-    folder = dist / 'Folio'
     program = folder / 'Folio.exe'
     if not program.is_file():
         raise SystemExit('PyInstaller did not produce Folio.exe.')
     prove_narration([str(program), WORKER_FLAG])
+    prove_https([str(program), WORKER_FLAG])
     add_shortcuts(folder)
 
     archive = dist / f'Folio-{__version__}-windows-x64.zip'

@@ -1,6 +1,9 @@
 """Telling the reader about updates: a newer release, and a build that was replaced on this PC."""
+from contextlib import redirect_stdout
+from io import StringIO
 import os
 from pathlib import Path
+import runpy
 import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
@@ -64,6 +67,17 @@ class ReleaseTests(unittest.TestCase):
     def test_a_source_checkout_is_known_by_its_version(self):
         self.assertEqual(build(), (__version__, f'Folio is now version {__version__}.'))
 
+    def test_running_the_module_prints_the_newest_release(self):
+        page = RELEASES + '/tag/v0.2.0'
+        with patch('urllib.request.urlopen', return_value=reached(page)), redirect_stdout(StringIO()) as out:
+            runpy.run_module('folio.update', run_name='__main__')
+        self.assertEqual(out.getvalue().strip(), f'v0.2.0 {page}')
+
+    def test_running_the_module_fails_when_the_releases_are_out_of_reach(self):
+        with patch('urllib.request.urlopen', side_effect=OSError('offline')), redirect_stdout(StringIO()):
+            with self.assertRaises(SystemExit) as stopped:
+                runpy.run_module('folio.update', run_name='__main__')
+        self.assertIn('offline', str(stopped.exception))
 
 
 class ReaderTests(unittest.TestCase):

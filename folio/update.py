@@ -56,3 +56,11 @@ def notes():
             links = re.sub(r'\[([^\]]+)\]\([^)]+\)', r'\1', body)
             return links.replace('**', '').replace('`', '')
     return ''
+
+
+if __name__ == '__main__':
+    try:
+        tag, page = latest_release()
+    except (OSError, ValueError) as error:
+        raise SystemExit(f'The newest release could not be looked up: {error}')
+    print(f'{tag} {page}')
