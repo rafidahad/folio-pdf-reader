@@ -28,16 +28,60 @@ class Pages(QGraphicsView):
         self.factor = None
         self.rects, self.tops = [], []
         self.cache = OrderedDict()
+        self.cache_bytes = 0
+        self.max_pages = 5
+        self.max_cache_bytes = 96 * 1024 * 1024
+        self.max_scale = 2.5
+        self.dark = False
+        self.night_pages = False
+        self.canvas_color = QColor('#e7e9e5')
+        self.shadow_color = QColor('#cbd0ca')
+        self.spoken_color = QColor(240, 177, 62, 110)
+        self.select_color = QColor(48, 153, 139, 90)
         self.anchor = self.tip = self.spoken = None
         self.dragging = False
         self.page_number = 0
         self.pending_view = None
         self.verticalScrollBar().sliderPressed.connect(self.browse)
 
+    def set_theme(self, dark, night_pages=False):
+        changed = (bool(dark) != self.dark) or (bool(night_pages) != self.night_pages)
+        self.dark = bool(dark)
+        self.night_pages = bool(night_pages)
+        if self.dark:
+            self.canvas_color = QColor('#151a18')
+            self.shadow_color = QColor('#0b0e0d')
+            self.spoken_color = QColor(245, 179, 73, 125)
+            self.select_color = QColor(68, 184, 156, 100)
+        else:
+            self.canvas_color = QColor('#e7e9e5')
+            self.shadow_color = QColor('#cbd0ca')
+            self.spoken_color = QColor(240, 177, 62, 110)
+            self.select_color = QColor(48, 153, 139, 90)
+        self.setBackgroundBrush(self.canvas_color)
+        if changed:
+            self.clear_cache()
+            self.viewport().update()
+
+    def set_memory_mode(self, low_ram):
+        self.max_pages = 3 if low_ram else 5
+        self.max_cache_bytes = (48 if low_ram else 96) * 1024 * 1024
+        self.max_scale = 2.0 if low_ram else 2.5
+        self._evict_cache()
+
+    def clear_cache(self):
+        self.cache.clear()
+        self.cache_bytes = 0
+
+    def _evict_cache(self):
+        while len(self.cache) > self.max_pages or (self.cache_bytes > self.max_cache_bytes and len(self.cache) > 1):
+            _, (_, size) = self.cache.popitem(last=False)
+            self.cache_bytes -= size
+
     def load(self, book, position=(0, 0.0)):
         self.book = book
         self.sizes = [book.doc[n].rect for n in range(len(book.doc))]
-        self.cache.clear()
+        self.clear_cache()
         self.anchor = self.tip = self.spoken = None
         self.page_number = 0
         self.arrange()
@@ -60,7 +104,7 @@ class Pages(QGraphicsView):
             self.rects.append(QRectF((w-size.width*s)/2, y, size.width*s, size.height*s))
             y += size.height*s + 22
         self.setSceneRect(0, 0, w, y)
-        self.cache.clear()
+        self.clear_cache()
         self.viewport().update()
         self.zoomChanged.emit('Fit width' if self.factor is None else f'{s:.0%}')
 
@@ -87,9 +131,15 @@ class Pages(QGraphicsView):
             return page, max(0.0, min(1.0, (y - rect.top()) / rect.height()))
 
     def visible_passage(self):
-        page = self.page_number
+        if self.pending_view is not None and self.rects:
+            page, fraction = self.pending_view
+            rect = self.rects[page]
+            top_y = rect.top() + fraction * rect.height() - 16
+            visible = QRectF(0, top_y, max(self.sceneRect().width(), 800), max(self.viewport().height(), 600))
+        else:
+            page = self.page_number
+            visible = self.mapToScene(self.viewport().rect()).boundingRect()
         layout = self.book.layout(page)
-        visible = self.mapToScene(self.viewport().rect()).boundingRect()
         for start, _, bounds, _ in layout.lines:
             if self.mapped(page, pdf.Rect(bounds)).intersects(visible):
                 for passage in layout.passages(page):
@@ -141,19 +191,23 @@ class Pages(QGraphicsView):
     def bitmap(self, page):
         if page in self.cache:
             self.cache.move_to_end(page)
-            return self.cache[page]
-        scale = min(3, max(1, self.scale_factor * self.devicePixelRatioF()))
+            return self.cache[page][0]
+        scale = min(self.max_scale, max(1, self.scale_factor * self.devicePixelRatioF()))
         pix = self.book.doc[page].get_pixmap(matrix=pdf.Matrix(scale, scale),
                                              colorspace=pdf.csRGB, alpha=False)
         img = QImage(pix.samples, pix.width, pix.height, pix.stride, QImage.Format_RGB888)
-        bitmap = QPixmap.fromImage(img.copy())
-        self.cache[page] = bitmap
-        if len(self.cache) > 7:
-            self.cache.popitem(last=False)
+        if self.dark and self.night_pages:
+            img = img.copy()
+            img.invertPixels(QImage.InvertRgb)
+        bitmap = QPixmap.fromImage(img)
+        byte_size = pix.width * pix.height * 4
+        self.cache[page] = (bitmap, byte_size)
+        self.cache_bytes += byte_size
+        self._evict_cache()
         return bitmap
 
     def drawBackground(self, painter, exposed):
-        painter.fillRect(exposed, QColor('#e7e9e5'))
+        painter.fillRect(exposed, self.canvas_color)
         if not self.rects:
             return
         painter.setRenderHint(QPainter.SmoothPixmapTransform)
@@ -161,17 +215,17 @@ class Pages(QGraphicsView):
             rect = self.rects[page]
             if not rect.intersects(exposed):
                 continue
-            painter.fillRect(rect.translated(1, 2), QColor('#cbd0ca'))
+            painter.fillRect(rect.translated(1, 2), self.shadow_color)
             pix = self.bitmap(page)
             painter.drawPixmap(rect, pix, QRectF(pix.rect()))
             if self.spoken and self.spoken.page == page:
-                self.tint(painter, page, self.spoken.start, self.spoken.end, QColor(240, 177, 62, 110))
+                self.tint(painter, page, self.spoken.start, self.spoken.end, self.spoken_color)
             span = self.selection()
             if span and span[0][0] <= page <= span[1][0]:
                 a, b = span
                 lay = self.book.layout(page)
                 self.tint(painter, page, a[1] if page == a[0] else 0,
-                          b[1] if page == b[0] else len(lay.text), QColor(48, 153, 139, 90))
+                          b[1] if page == b[0] else len(lay.text), self.select_color)
 
     def mapped(self, page, rect):
         origin, s = self.rects[page], self.scale_factor

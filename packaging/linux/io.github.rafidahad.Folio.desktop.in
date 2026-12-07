@@ -2,13 +2,13 @@
 Version=1.0
 Type=Application
 Name=Folio
-GenericName=PDF Audiobook Reader
-Comment=Read PDFs and listen to offline narration
+GenericName=Offline Read-Aloud Reader
+Comment=Listen to PDF, Word, Markdown, and pasted text offline
 Exec=@LAUNCHER@ %f
 Icon=io.github.rafidahad.Folio
 Terminal=false
 Categories=Office;Viewer;
-Keywords=PDF;Reader;Audiobook;Speech;TTS;
-MimeType=application/pdf;
+Keywords=PDF;Word;DOCX;Markdown;Reader;Audiobook;Speech;TTS;
+MimeType=application/pdf;application/vnd.openxmlformats-officedocument.wordprocessingml.document;text/markdown;text/plain;
 StartupNotify=true
 StartupWMClass=Folio

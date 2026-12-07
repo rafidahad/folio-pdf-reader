@@ -5,7 +5,7 @@ Folio runs on Windows 10 and 11 on 64-bit PCs, with a CPU and a working audio ou
 ## Run the program
 
 1. Download `Folio-<version>-windows-x64.zip` and `SHA256SUMS-windows` from [Folio releases](https://github.com/rafidahad/folio-pdf-reader/releases), or build them from a checkout with `scripts/build_windows.py`.
-2. Check the download. `Get-FileHash .\Folio-0.1.0-windows-x64.zip -Algorithm SHA256` must print the value listed in `SHA256SUMS-windows`.
+2. Check the download. `Get-FileHash .\Folio-1.0.1-windows-x64.zip -Algorithm SHA256` must print the value listed in `SHA256SUMS-windows`.
 3. Extract the archive and open `Folio.exe` in the new `Folio` folder. The folder needs about 1 GB. Nothing else is installed, so keep the folder where it is.
 
 To add **Folio** to the Start menu and to the **Open with** menu of PDF files, double-click **Add Folio to Start menu.cmd** in the same folder. **Remove Folio from Start menu.cmd** takes both away again.

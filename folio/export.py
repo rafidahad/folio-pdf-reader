@@ -65,7 +65,7 @@ def export(narrator, book, speed, folder, progress, commands=None):
             check_cancelled()
             progress(page+1, len(book.doc))
             layout = book.layout(page)
-            if not layout.text.strip():
+            if not layout.text.strip() and book.is_pdf:
                 layout = recognize(book.path, book.password, page)
             if not marks or page in marks or page == 0:
                 title = marks.get(page, f'Page {page+1}')

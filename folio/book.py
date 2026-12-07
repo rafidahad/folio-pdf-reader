@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import pymupdf as pdf
 
+from .documents import format_badge, render_document
 from .runtime import ROOT
 
 
@@ -179,23 +180,41 @@ class PasswordRequired(ValueError):
 class Book:
     def __init__(self, path, password=''):
         self.path = Path(path).resolve()
-        self.doc = pdf.open(self.path)
-        if self.doc.needs_pass and not self.doc.authenticate(password):
-            self.doc.close()
-            raise PasswordRequired('This PDF requires a password.')
-        if not self.doc.page_count:
-            self.doc.close()
-            raise ValueError('This PDF has no pages.')
+        self.format = format_badge(self.path)
+        self.is_pdf = self.path.suffix.lower() == '.pdf'
+        if self.is_pdf:
+            self.doc = pdf.open(self.path)
+            if self.doc.needs_pass and not self.doc.authenticate(password):
+                self.doc.close()
+                raise PasswordRequired('This PDF requires a password.')
+            if not self.doc.page_count:
+                self.doc.close()
+                raise ValueError('This PDF has no pages.')
+            self.toc = [(title, page-1) for _, title, page in self.doc.get_toc()
+                        if 1 <= page <= len(self.doc)]
+            self.title = (self.doc.metadata or {}).get('title') or self.path.stem
+        else:
+            data, toc, title = render_document(self.path)
+            self.doc = pdf.open(stream=data, filetype='pdf')
+            if not self.doc.page_count:
+                self.doc.close()
+                raise ValueError('This document has no pages.')
+            self.toc = [(label, page) for label, page in toc if 0 <= page < len(self.doc)]
+            self.title = title or self.path.stem
         self.password = password
-        self.cached = lru_cache(maxsize=20)(lambda n: layout_for(self.doc[n]))
+        self.cached = lru_cache(maxsize=8)(lambda n: layout_for(self.doc[n]))
         self.ocr = {}
-        self.toc = [(title, page-1) for _, title, page in self.doc.get_toc()
-                    if 1 <= page <= len(self.doc)]
-        self.title = (self.doc.metadata or {}).get('title') or self.path.stem
 
     def layout(self, index):
         return self.ocr[index] if index in self.ocr else self.cached(index)
 
+    def trim_cache(self):
+        self.cached.cache_clear()
+        pdf.TOOLS.store_shrink(100)
+
     def close(self):
         self.cached.cache_clear()
-        self.doc.close()
+        self.ocr.clear()
+        if not self.doc.is_closed:
+            self.doc.close()
+        pdf.TOOLS.store_shrink(100)

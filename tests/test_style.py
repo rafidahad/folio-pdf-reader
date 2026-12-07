@@ -65,19 +65,24 @@ class DropdownTests(unittest.TestCase):
         offline.sync()
         reader = Reader(None)
         self.addCleanup(reader.close)
+        reader.show_screen('reader')
         reader.show()
-        for name in ('voices', 'speed'):
-            combo = getattr(reader, name)
-            rows = self.painted(combo)
-            for row, (background, text) in enumerate(rows):
-                with self.subTest(row=f'{name}: {combo.itemText(row)}'):
-                    self.assertGreaterEqual(contrast(text, background), 3, f'#{text:06x} on #{background:06x}')
-            current = combo.currentIndex()
-            others = [rows[row][0] for row in range(combo.count()) if row != current]
-            with self.subTest(row=f'{name}: the current row stands out'):
-                for other in others:
-                    self.assertGreaterEqual(contrast(rows[current][0], other), 1.5,
-                                            f'#{rows[current][0]:06x} among #{other:06x}')
+        for theme in ('light', 'dark'):
+            reader.theme_setting = theme
+            reader.apply_theme()
+            self.app.processEvents()
+            for name in ('voices', 'speed'):
+                combo = getattr(reader, name)
+                rows = self.painted(combo)
+                for row, (background, text) in enumerate(rows):
+                    with self.subTest(theme=theme, row=f'{name}: {combo.itemText(row)}'):
+                        self.assertGreaterEqual(contrast(text, background), 3, f'#{text:06x} on #{background:06x}')
+                current = combo.currentIndex()
+                others = [rows[row][0] for row in range(combo.count()) if row != current]
+                with self.subTest(theme=theme, row=f'{name}: the current row stands out'):
+                    for other in others:
+                        self.assertGreaterEqual(contrast(rows[current][0], other), 1.5,
+                                                f'#{rows[current][0]:06x} among #{other:06x}')
 
 
 if __name__ == '__main__':

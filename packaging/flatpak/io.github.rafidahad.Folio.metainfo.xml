@@ -4,21 +4,23 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>AGPL-3.0-only</project_license>
   <name>Folio</name>
-  <summary>Read PDFs and listen to offline narration</summary>
+  <summary>Listen to PDF, Word, Markdown, and pasted text offline</summary>
   <developer id="io.github.rafidahad">
     <name>Mohammad Rafid Ahad</name>
   </developer>
   <description>
     <p>
-      Folio is a desktop PDF reader for people who want to listen while they read.
-      Drag across a passage to hear it once, or let Folio narrate an entire book
-      while highlighting each sentence on the original page.
+      Folio is a modern offline read-aloud desktop platform built for people who learn and absorb
+      information best by listening. Open PDFs, Microsoft Word (.docx) documents, Markdown (.md) notes,
+      or paste any text or chat transcript to hear it read aloud with synchronized highlighting.
     </p>
     <ul>
-      <li>Synchronized sentence highlighting with selection playback and continuous page-by-page narration</li>
-      <li>Four built-in offline Kokoro English voices, plus local Piper ONNX voice import</li>
-      <li>Local English OCR for scanned pages and chaptered M4B audiobook export</li>
-      <li>Automatic restoration of your last PDF, reading scroll position, and listening bookmark</li>
+      <li>Read PDF, Word (.docx), Markdown (.md), plain text, and pasted chats with synchronized sentence highlighting</li>
+      <li>Personalized Home dashboard with Favorites, Recent library, and quick clipboard playback</li>
+      <li>Modern Light and Dark themes with optional night-reading pages and full Settings customization</li>
+      <li>Four built-in offline Kokoro English voices (with multi-voice chat playback), plus local Piper ONNX voice import</li>
+      <li>RAM-optimized narration with lazy OCR, memory-bounded page caching, and idle model unloading</li>
+      <li>Local English OCR for scanned PDFs and chaptered M4B audiobook export</li>
     </ul>
   </description>
   <launchable type="desktop-id">io.github.rafidahad.Folio.desktop</launchable>
@@ -41,6 +43,16 @@
   </requires>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="1.0.1" date="2026-12-07">
+      <description>
+        <p>Major upgrade turning Folio into a versatile offline read-aloud platform for Linux and Windows.</p>
+        <ul>
+          <li>Support for Microsoft Word (.docx), Markdown (.md), plain text (.txt), and a Paste &amp; Listen studio for chats and notes with multi-voice speaker playback</li>
+          <li>Personalized Welcome setup wizard, modern Home dashboard with Favorites and Recents, and full Light/Dark theme customization</li>
+          <li>Settings control center for default models, themes, startup behavior, and RAM optimizations (lazy OCR, memory-capped page cache, and idle voice unloading)</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-12-03">
       <description>
         <p>First public release with offline Kokoro narration, local English OCR, and chaptered M4B audiobook export.</p>

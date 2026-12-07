@@ -47,13 +47,13 @@ On other distributions, use Python 3.11, 3.12, or 3.13 with venv and pip, or use
 
 ### 2. Get the application
 
-**From a numbered release.** Open [Folio releases](https://github.com/rafidahad/folio-pdf-reader/releases), choose a version, and download its `folio-<version>.tar.gz` and `SHA256SUMS` assets to the same folder. For version 0.1.0, run the following commands from that download folder.
+**From a numbered release.** Open [Folio releases](https://github.com/rafidahad/folio-pdf-reader/releases), choose a version, and download its `folio-<version>.tar.gz` and `SHA256SUMS` assets to the same folder. For version 1.0.1, run the following commands from that download folder.
 
 ```bash
 sha256sum -c SHA256SUMS
 mkdir -p ~/.local/opt
-tar -xzf folio-0.1.0.tar.gz -C ~/.local/opt
-cd ~/.local/opt/folio-0.1.0
+tar -xzf folio-1.0.1.tar.gz -C ~/.local/opt
+cd ~/.local/opt/folio-1.0.1
 ```
 
 **From Git.** Use this route to follow development or contribute patches.

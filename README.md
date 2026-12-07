@@ -1,6 +1,6 @@
 # Folio
 
-Folio is a desktop PDF reader for Linux and Windows for people who want to listen while they read. Drag across a passage to hear it once, or let Folio narrate an entire book while highlighting each sentence on the original page. Speech, English OCR, and audiobook export run on your computer.
+Folio is a modern offline read-aloud desktop platform for Linux and Windows, built for people who learn and absorb information best by listening. Open **PDF**, **Microsoft Word (`.docx`)**, **Markdown (`.md`)**, or **Text (`.txt`)** files, or paste any chat or article into **Paste & Listen** to hear it read aloud with synchronized sentence highlighting. Speech, English OCR, and chaptered M4B audiobook export all run locally on your device.
 
 ## Install on Linux
 
@@ -24,17 +24,22 @@ Open **Folio** from your app menu, choose **Open With → Folio** on a PDF, or r
 
 Windows 10 and 11 users can run the standalone **Folio.exe** without installing Python. Download `Folio-<version>-windows-x64.zip` from [Folio releases](https://github.com/rafidahad/folio-pdf-reader/releases), extract it, and open `Folio.exe`. Double-click **Add Folio to Start menu.cmd** in the same folder to add Folio to the Start menu and to the **Open with** menu of PDF files. Once published to Winget, you can also install it with `winget install rafidahad.Folio`. To build the program from a checkout, or to install from source instead, see the [Windows guide](docs/INSTALL-WINDOWS.md).
 
-## Try your first book
+## Key features
 
-1. Open Folio. Its two-page reading guide is ready to play.
-2. Select a sentence and click **Play selection**, or press **Ctrl+Enter**.
-3. Choose **Open PDF** to load your book. Under **Read aloud**, choose **Read whole PDF** to listen from page one. Right-click a word and choose **Read from here** to start at that word.
-4. Press **Space** to pause or resume. Scroll ahead to browse. Turn **Follow text** on to return to the narration.
-5. Choose **Export audio** to save a chaptered M4B audiobook at the selected speed. Folio uses PDF bookmarks for chapters and page boundaries when a book has no bookmarks.
+- **Versatile formats:** Listen to PDFs, Word (`.docx`) files, Markdown (`.md`), plain text (`.txt`), and pasted chats or notes — with automatic headings, sentence highlighting, selection playback, and chaptered M4B audiobook export.
+- **Paste & Listen studio:** Paste any conversation, article, or study note, play from your clipboard in one click, and optionally assign distinct built-in voices to different chat speakers.
+- **Home dashboard & Welcome setup:** Personalized greeting with your name, quick action cards, Favorites, Recent documents, and format filters.
+- **Modern Light & Dark themes + Settings:** Switch between Light, Dark, and Follow System themes (plus optional inverted night-reading PDF pages), configure default voices/models, and tune RAM usage.
+- **RAM-optimized offline engine:** Lazy OCR worker, memory-bounded page cache, instant zero-reload Kokoro speaker switching, Low-RAM mode, and automatic idle voice unloading.
 
-Heart and Michael speak American English. Emma and George speak British English. Compatible Piper voices can be imported from local ONNX files. [Hear the default Heart voice](output/audio/Heart%20preview.wav).
+## Try your first listen
 
-Launch Folio to reopen your last PDF at its saved scroll position. Press **Space** or **Resume book** to continue continuous narration from the saved point within the sentence. If you change the voice or speed, Folio resumes at the start of that sentence. With no listening bookmark, **Space** reads from the visible text. Scanned pages use local English OCR. Reading order on complex tables and uneven columns can vary, and a manual selection can help.
+1. Open Folio and complete the quick **Welcome Setup** (your name, Light/Dark theme, default voice, and memory mode).
+2. From **Home**, open a PDF, Word, or Markdown file — or open **Paste & Listen** and click **Paste & Play** to hear text from your clipboard right away.
+3. In the Reader, drag across any passage and press **Ctrl+Enter** to play the selection, right-click a word for **Read from here**, or press **Space** to pause/resume.
+4. Click **Export audio** to save a chaptered M4B audiobook at your chosen speed.
+
+Heart and Michael speak American English. Emma and George speak British English. Compatible Piper voices can be imported from local ONNX files in **Settings**. [Hear the default Heart voice](output/audio/Heart%20preview.wav).
 
 ## Updates
 

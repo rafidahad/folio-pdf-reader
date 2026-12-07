@@ -15,7 +15,8 @@ from .runtime import ICON, ROOT, hidden_window
 
 PROGID = 'Folio.PDF'
 CLASSES = r'Software\Classes'
-OPEN_WITH = r'Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.pdf\OpenWithProgids'
+EXTENSIONS = ('.pdf', '.docx', '.md', '.markdown', '.txt')
+OPEN_WITH_TEMPLATE = r'Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\{ext}\OpenWithProgids'
 
 
 def start_menu_link():
@@ -75,11 +76,12 @@ def register(remove=False):
     if remove:
         link.unlink(missing_ok=True)
         delete_tree(winreg.HKEY_CURRENT_USER, CLASSES + '\\' + PROGID)
-        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, OPEN_WITH) as ext:
-            try:
-                winreg.DeleteValue(ext, PROGID)
-            except FileNotFoundError:
-                pass
+        for ext_name in EXTENSIONS:
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, OPEN_WITH_TEMPLATE.format(ext=ext_name)) as ext:
+                try:
+                    winreg.DeleteValue(ext, PROGID)
+                except FileNotFoundError:
+                    pass
         return
     program, arguments = launcher()
     command = ' '.join([quoted(program), *map(quoted, arguments), '"%1"'])
@@ -93,8 +95,9 @@ def register(remove=False):
             winreg.SetValueEx(icon, None, 0, winreg.REG_SZ, str(ICON))
         with winreg.CreateKey(key, r'shell\open\command') as shell:
             winreg.SetValueEx(shell, None, 0, winreg.REG_SZ, command)
-    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, OPEN_WITH) as ext:
-        winreg.SetValueEx(ext, PROGID, 0, winreg.REG_NONE, b'')
+    for ext_name in EXTENSIONS:
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, OPEN_WITH_TEMPLATE.format(ext=ext_name)) as ext:
+            winreg.SetValueEx(ext, PROGID, 0, winreg.REG_NONE, b'')
     create_link(program, arguments)
 
 

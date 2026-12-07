@@ -2,25 +2,17 @@
 
 ## Unreleased
 
-- Install and update Folio on Linux with one command, either through the self-hosted Flatpak repository or the standalone `install-linux.sh` release script.
+## 1.0.1
 
-- Keep the narration speed dropdown readable on dark Linux desktop themes.
+Major cross-platform upgrade turning Folio into a versatile offline read-aloud platform for Linux and Windows.
 
-- Run Folio on Windows 10 and 11, as the standalone program `Folio.exe` or from a source checkout. Setup adds Folio to the Start menu and to the **Open with** menu of PDF files.
-
-- Import Piper voices on systems whose default text encoding is not UTF-8.
-
-- Cancel an audiobook export promptly on every platform, and keep its encoder from opening a console window on Windows.
-
-- Keep dialogs readable when the desktop uses a dark color scheme.
-
-- Read every name in the narration voice and speed menus. Their rows were painted in the menu box's own colors, which left the voice names light on a light background and gave the current speed no visible highlight.
-
-- Offer a newer release when one is published, asking the project's releases page at most once a day. After Folio has been replaced by a newer build, say so the next time it opens and list what changed.
-
-- Read wrapped LaTeX prose as whole sentences, including words hyphenated across printed lines. Sentence highlighting follows the text across those lines.
-
-- Reopen the last PDF at its saved scroll position and resume book narration partway through a sentence. Viewing and listening positions are remembered independently for each PDF.
+- Read Microsoft Word (`.docx`), Markdown (`.md`, `.markdown`), and plain text (`.txt`) documents alongside PDFs, with automatic Table of Contents, synchronized sentence highlighting, listening resume, and chaptered M4B audiobook export.
+- Paste any text, notes, or chat transcript in the new **Paste & Listen** studio, with automatic live **MD Preview**, smart row-by-row Markdown table narration paired with column headers, thorough Markdown/symbol speech cleanup, full-sentence warm-amber highlighting, optional distinct Kokoro voices per chat speaker, one-click clipboard playback, and audiobook export.
+- Start from a clean, distraction-free **Welcome Setup** wizard (name, theme, default voice with live voice sample preview, speed, and memory mode) and a modern **Home Dashboard** with quick actions, Favorites, Recent documents, and format filters.
+- Customize **Light**, **Dark**, or **Follow System** themes (including optional inverted night-reading PDF pages), default voices/models with sample preview, startup view, and RAM behavior from the new **Settings** page.
+- Lower memory usage through lazy on-demand OCR workers, memory-budgeted page caches, instant zero-reload Kokoro speaker switching, Low-RAM ONNX session mode, idle model unloading with OS memory reclamation, and a one-click **Free Cached Memory Now** control.
+- Install and update Folio on Linux with one command via the self-hosted Flatpak repository or `install-linux.sh`, and run Folio natively on Windows 10 and 11 as standalone `Folio.exe` (with Winget release support).
+- Read wrapped LaTeX prose as whole sentences with continuous highlighting, restore independent reading and listening positions per file, import UTF-8 Piper voices on any platform, cancel audiobook exports promptly, and receive release & post-update notices.
 
 ## 0.1.0
 

@@ -1,4 +1,6 @@
 """Bundled files and helper processes, identical in a source checkout and a frozen build."""
+import ctypes
+import gc
 import os
 from pathlib import Path
 import subprocess
@@ -29,6 +31,37 @@ def model_dir():
     if in_flatpak() and (FLATPAK_EXTRA / 'kokoro-v1.0.onnx').is_file():
         return FLATPAK_EXTRA
     return ROOT / 'voices/kokoro'
+
+
+def reclaim_memory():
+    """Run Python GC and nudge the OS allocator to release freed native memory."""
+    gc.collect()
+    if sys.platform.startswith('linux'):
+        try:
+            ctypes.CDLL('libc.so.6').malloc_trim(0)
+        except OSError:
+            pass
+    elif sys.platform == 'win32':
+        try:
+            handle = ctypes.windll.kernel32.GetCurrentProcess()
+            ctypes.windll.kernel32.SetProcessWorkingSetSize(handle, -1, -1)
+        except Exception:
+            pass
+
+
+def process_rss_mb():
+    """Current resident set size in MiB, or None if unavailable."""
+    if sys.platform.startswith('linux'):
+        try:
+            pages = int(Path('/proc/self/statm').read_text(encoding='ascii').split()[1])
+            return pages * os.sysconf('SC_PAGE_SIZE') / (1024 * 1024)
+        except (OSError, ValueError, IndexError):
+            pass
+    try:
+        import psutil
+        return psutil.Process().memory_info().rss / (1024 * 1024)
+    except Exception:
+        return None
 
 
 def worker_command(module):
