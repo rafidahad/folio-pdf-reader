@@ -73,6 +73,9 @@ jobs:
               export PYTHONPATH="/app/share/folio${PYTHONPATH:+:$PYTHONPATH}"
               export QT_QPA_PLATFORM=offscreen
               python3 - <<"PY"
+          import subprocess
+          from pathlib import Path
+          import PySide6
           import imageio_ffmpeg, kokoro_onnx, onnxruntime, piper, pymupdf
           from PySide6.QtMultimedia import QMediaPlayer
           from PySide6.QtWidgets import QApplication
@@ -84,6 +87,18 @@ jobs:
           assert ICON.is_file(), ICON
           assert GUIDE.is_file(), GUIDE
           assert (ROOT / "ocr/eng.traineddata").is_file()
+          qt = Path(PySide6.__file__).parent / "Qt"
+          for rel in (
+              "plugins/platforms/libqxcb.so",
+              "plugins/platforms/libqwayland.so",
+              "plugins/multimedia/libffmpegmediaplugin.so",
+              "plugins/platformthemes/libqxdgdesktopportal.so",
+          ):
+              plugin = qt / rel
+              if plugin.is_file():
+                  out = subprocess.check_output(["ldd", str(plugin)], text=True)
+                  missing = [line.strip() for line in out.splitlines() if "not found" in line]
+                  assert not missing, f"{rel} missing libs: {missing}"
           print("Flatpak smoke test passed for Folio", __version__)
           PY
             '

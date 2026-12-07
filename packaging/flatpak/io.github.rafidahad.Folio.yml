@@ -22,6 +22,27 @@ modules:
         url: https://xorg.freedesktop.org/archive/individual/lib/xcb-util-cursor-0.1.6.tar.xz
         sha256: fdeb8bd127873519be5cc70dcd0d3b5d33b667877200f9925a59fdcad8f7a933
 
+  - name: krb5
+    subdir: src
+    config-opts:
+      - --localstatedir=/var/lib
+      - --disable-rpath
+      - --disable-static
+      - --without-system-verto
+      - --without-keyutils
+      - --disable-nls
+    cleanup:
+      - /bin
+      - /include
+      - /lib/krb5
+      - /lib/pkgconfig
+      - /sbin
+      - /share
+    sources:
+      - type: archive
+        url: https://kerberos.org/dist/krb5/1.22/krb5-1.22.3.tar.gz
+        sha256: fe90af8441ad9fa9b064b8e53077cefb782a96f8a68276b031dc54af1789ff0b
+
   - python-deps.json
 
   - name: folio
