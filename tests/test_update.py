@@ -130,6 +130,13 @@ class ReaderTests(unittest.TestCase):
         ask.assert_not_called()  # answered today
         reader.close()
 
+    def test_the_release_check_is_skipped_inside_flatpak(self):
+        self.allow_checks(True)
+        with patch('folio.app.in_flatpak', return_value=True), \
+             patch('folio.app.threading.Thread') as ask:
+            Reader().close()
+        ask.assert_not_called()
+
     def test_nothing_learned_is_not_remembered(self):
         self.allow_checks(True)
         with patch('folio.app.threading.Thread'):

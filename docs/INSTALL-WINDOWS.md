@@ -10,6 +10,15 @@ Folio runs on Windows 10 and 11 on 64-bit PCs, with a CPU and a working audio ou
 
 To add **Folio** to the Start menu and to the **Open with** menu of PDF files, double-click **Add Folio to Start menu.cmd** in the same folder. **Remove Folio from Start menu.cmd** takes both away again.
 
+### Install with Winget
+
+Once a release is published in `microsoft/winget-pkgs`, Windows 10 and 11 users can install and update Folio from PowerShell:
+
+```powershell
+winget install rafidahad.Folio
+winget upgrade rafidahad.Folio
+```
+
 ## Install from source
 
 Follow this route to work on the code. Allow around 3 GB of free disk space for the Python environment, installer cache, and voice files. Installation needs internet access for dependencies and about 338 MiB of Kokoro assets.

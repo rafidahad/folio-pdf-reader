@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.rafidahad.Folio</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-only</project_license>
+  <name>Folio</name>
+  <summary>Read PDFs and listen to offline narration</summary>
+  <developer id="io.github.rafidahad">
+    <name>Mohammad Rafid Ahad</name>
+  </developer>
+  <description>
+    <p>
+      Folio is a desktop PDF reader for people who want to listen while they read.
+      Drag across a passage to hear it once, or let Folio narrate an entire book
+      while highlighting each sentence on the original page.
+    </p>
+    <ul>
+      <li>Synchronized sentence highlighting with selection playback and continuous page-by-page narration</li>
+      <li>Four built-in offline Kokoro English voices, plus local Piper ONNX voice import</li>
+      <li>Local English OCR for scanned pages and chaptered M4B audiobook export</li>
+      <li>Automatic restoration of your last PDF, reading scroll position, and listening bookmark</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.rafidahad.Folio.desktop</launchable>
+  <url type="homepage">https://github.com/rafidahad/folio-pdf-reader</url>
+  <url type="bugtracker">https://github.com/rafidahad/folio-pdf-reader/issues</url>
+  <url type="vcs-browser">https://github.com/rafidahad/folio-pdf-reader</url>
+  <provides>
+    <binary>folio</binary>
+  </provides>
+  <categories>
+    <category>Office</category>
+    <category>Viewer</category>
+  </categories>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">768</display_length>
+  </requires>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="0.1.0" date="2026-12-03">
+      <description>
+        <p>First public release with offline Kokoro narration, local English OCR, and chaptered M4B audiobook export.</p>
+      </description>
+    </release>
+  </releases>
+</component>

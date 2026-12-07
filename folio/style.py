@@ -88,7 +88,7 @@ QMainWindow, #root { background: #fafaf6; }
 #sidebar #muted { color: #c5d4c9; font-size: 12px; }
 #sidebar QComboBox { background: #2f4b3d; color: #f3f5ee; border: 1px solid #60796a; }
 #sidebar QComboBox QAbstractItemView { color: #213d32; background: #f5f7f1; }
-QComboBox QAbstractItemView { selection-background-color: #3e5d4b; selection-color: #fff9e9; }
+QComboBox QAbstractItemView { color: #233c33; background: #fafbf6; selection-background-color: #3e5d4b; selection-color: #fff9e9; }
 QListWidget { background: transparent; border: 0; outline: none; color: #dfebe0; }
 QListWidget::item { padding: 9px 6px; border-radius: 5px; }
 QListWidget::item:selected { color: #fff9e9; background: #3e5d4b; }

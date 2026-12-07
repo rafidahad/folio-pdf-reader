@@ -1,0 +1,224 @@
+name: Flatpak
+
+on:
+  release:
+    types: [released]
+  workflow_dispatch:
+    inputs:
+      deploy_pages:
+        description: Deploy the Flatpak repository to GitHub Pages
+        type: boolean
+        default: true
+  pull_request:
+    paths:
+      - 'packaging/flatpak/**'
+      - 'packaging/linux/**'
+      - 'requirements.txt'
+      - 'folio/**'
+      - '.github/workflows/flatpak.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flatpak-pages
+  cancel-in-progress: false
+
+env:
+  APP_ID: io.github.rafidahad.Folio
+  RUNTIME_VERSION: '25.08'
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      signed: ${{ steps.repo.outputs.signed }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read application version
+        id: meta
+        run: |
+          version="$(python3 -c "import folio; print(folio.__version__)")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Install Flatpak build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y appstream desktop-file-utils flatpak flatpak-builder gpg
+
+      - name: Install Freedesktop 25.08 runtime and SDK
+        run: |
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y flathub \
+            "org.freedesktop.Platform//${RUNTIME_VERSION}" \
+            "org.freedesktop.Sdk//${RUNTIME_VERSION}"
+
+      - name: Validate desktop entry and AppStream metadata
+        run: |
+          appstreamcli validate --pedantic "packaging/flatpak/${APP_ID}.metainfo.xml"
+          sed 's|@LAUNCHER@|folio|g' "packaging/linux/${APP_ID}.desktop.in" > "/tmp/${APP_ID}.desktop"
+          desktop-file-validate "/tmp/${APP_ID}.desktop"
+
+      - name: Build Flatpak
+        run: |
+          flatpak-builder --user --force-clean --disable-rofiles-fuse \
+            build-dir "packaging/flatpak/${APP_ID}.yml"
+
+      - name: Smoke-test Flatpak sandbox
+        run: |
+          flatpak-builder --user --run build-dir "packaging/flatpak/${APP_ID}.yml" \
+            sh -euc '
+              export PYTHONPATH="/app/share/folio${PYTHONPATH:+:$PYTHONPATH}"
+              export QT_QPA_PLATFORM=offscreen
+              python3 - <<"PY"
+          import imageio_ffmpeg, kokoro_onnx, onnxruntime, piper, pymupdf
+          from PySide6.QtWidgets import QApplication
+          from folio import __version__
+          from folio.app import GUIDE
+          from folio.runtime import ICON, ROOT, in_flatpak
+          assert in_flatpak(), "expected Flatpak sandbox"
+          assert ICON.is_file(), ICON
+          assert GUIDE.is_file(), GUIDE
+          assert (ROOT / "ocr/eng.traineddata").is_file()
+          print("Flatpak smoke test passed for Folio", __version__)
+          PY
+            '
+
+      - name: Export OSTree repository and bundle
+        id: repo
+        env:
+          FLATPAK_GPG_KEY: ${{ secrets.FLATPAK_GPG_KEY }}
+          PAGES_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+        run: |
+          mkdir -p pages-site/repo dist/flatpak
+          GPG_ARGS=()
+          GPG_LINE=""
+          SIGNED="false"
+
+          if [ -n "$FLATPAK_GPG_KEY" ]; then
+            export GNUPGHOME="$(mktemp -d)"
+            chmod 700 "$GNUPGHOME"
+            printf '%s\n' "$FLATPAK_GPG_KEY" | gpg --batch --import
+            KEY_ID="$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr:/ {print $10; exit}')"
+            GPG_ARGS=(--gpg-sign="$KEY_ID" --gpg-homedir="$GNUPGHOME")
+            GPG_PUB_B64="$(gpg --export "$KEY_ID" | base64 -w0)"
+            GPG_LINE="GPGKey=${GPG_PUB_B64}"
+            SIGNED="true"
+          else
+            echo "::notice::FLATPAK_GPG_KEY secret is not set; exporting unsigned Flatpak repository."
+          fi
+          echo "signed=$SIGNED" >> "$GITHUB_OUTPUT"
+
+          flatpak build-export --arch=x86_64 "${GPG_ARGS[@]}" \
+            pages-site/repo build-dir stable
+          flatpak build-update-repo --title="Folio Flatpak Repository" \
+            "${GPG_ARGS[@]}" pages-site/repo
+
+          bundle="dist/flatpak/Folio-${{ steps.meta.outputs.version }}-linux-x86_64.flatpak"
+          flatpak build-bundle pages-site/repo "$bundle" "$APP_ID" stable \
+            --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo
+          (cd dist/flatpak && sha256sum "$(basename "$bundle")" > SHA256SUMS-flatpak)
+
+          {
+            echo "[Flatpak Ref]"
+            echo "Title=Folio"
+            echo "Name=${APP_ID}"
+            echo "Branch=stable"
+            echo "Url=${PAGES_URL}/repo/"
+            echo "IsRuntime=false"
+            echo "RuntimeRepo=https://flathub.org/repo/flathub.flatpakrepo"
+            echo "SuggestRemoteName=folio"
+            [ -n "$GPG_LINE" ] && echo "$GPG_LINE"
+          } > "pages-site/${APP_ID}.flatpakref"
+
+          {
+            echo "[Flatpak Repo]"
+            echo "Title=Folio"
+            echo "Comment=Offline PDF reader with synchronized narration"
+            echo "Url=${PAGES_URL}/repo/"
+            echo "Homepage=https://github.com/${{ github.repository }}"
+            [ -n "$GPG_LINE" ] && echo "$GPG_LINE"
+          } > "pages-site/folio.flatpakrepo"
+
+          if [ "$SIGNED" = "true" ]; then
+            INSTALL_CMD="flatpak install --user ${PAGES_URL}/${APP_ID}.flatpakref"
+          else
+            INSTALL_CMD="flatpak remote-add --user --if-not-exists --no-gpg-verify folio ${PAGES_URL}/repo/ &amp;&amp; flatpak install --user folio ${APP_ID}"
+          fi
+
+          cat > pages-site/index.html <<EOF
+          <!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8">
+            <title>Folio Flatpak Repository</title>
+            <style>
+              body { font-family: system-ui, sans-serif; max-width: 720px; margin: 3rem auto; padding: 0 1.25rem; color: #233c33; background: #fafaf6; line-height: 1.6; }
+              pre { background: #f0f2ec; padding: 1rem; border-radius: 8px; overflow-x: auto; border: 1px solid #cbd2c8; }
+              a { color: #28483d; }
+            </style>
+          </head>
+          <body>
+            <h1>Folio Flatpak Repository</h1>
+            <p>Install Folio (${{ steps.meta.outputs.version }}) on Linux with one command:</p>
+            <pre><code>${INSTALL_CMD}</code></pre>
+            <p>Update later with <code>flatpak update</code> or your desktop's software center.</p>
+            <p><a href="https://github.com/${{ github.repository }}">Project home</a> · <a href="https://github.com/${{ github.repository }}/releases">Releases</a></p>
+          </body>
+          </html>
+          EOF
+
+      - name: Upload Flatpak bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Folio-flatpak
+          path: |
+            dist/flatpak/*.flatpak
+            dist/flatpak/SHA256SUMS-flatpak
+          retention-days: 14
+
+      - name: Upload GitHub Pages artifact
+        if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.deploy_pages)
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: pages-site
+
+  publish-release-assets:
+    needs: build
+    if: github.event_name == 'release'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Folio-flatpak
+          path: dist/flatpak
+      - name: Attach Linux release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh release upload "$TAG" \
+            "dist/flatpak/Folio-${{ needs.build.outputs.version }}-linux-x86_64.flatpak" \
+            dist/flatpak/SHA256SUMS-flatpak \
+            scripts/install-linux.sh \
+            --clobber
+
+  deploy-pages:
+    needs: build
+    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.deploy_pages)
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy Flatpak repository to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

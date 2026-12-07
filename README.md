@@ -4,20 +4,25 @@ Folio is a desktop PDF reader for Linux and Windows for people who want to liste
 
 ## Install on Linux
 
-Use a recent x86-64 Linux desktop with Python 3.11–3.13 and venv, or install **uv**, which can supply Python 3.11. Setup downloads the dependencies and the English narration model once. Subsequent reading works offline.
+Use a recent x86-64 Linux desktop with a working audio output. Setup downloads the dependencies and the English narration model once. Subsequent reading works offline.
+
+**With Flatpak (bundles Python and desktop libraries):**
 
 ```bash
-mkdir -p ~/.local/opt
-git clone https://github.com/rafidahad/folio-pdf-reader.git ~/.local/opt/folio-pdf-reader
-cd ~/.local/opt/folio-pdf-reader
-./install.sh
+flatpak install --user https://rafidahad.github.io/folio-pdf-reader/io.github.rafidahad.Folio.flatpakref
 ```
 
-Open **Folio** from your app menu or choose **Open With → Folio** on a PDF. The launcher points to your installation folder. Keep that folder in place. The [installation guide](docs/INSTALL.md) also covers installing a numbered release without Git, prerequisites, updates, and removal.
+**With the one-line installer (no Git required):**
+
+```bash
+curl -fsSL https://github.com/rafidahad/folio-pdf-reader/releases/latest/download/install-linux.sh | sh
+```
+
+Open **Folio** from your app menu, choose **Open With → Folio** on a PDF, or run `folio` in a terminal. The [installation guide](docs/INSTALL.md) also covers Git checkouts, prerequisites, updates, and removal.
 
 ## Run on Windows
 
-Windows 10 and 11 users can run the standalone **Folio.exe** without installing Python. Download `Folio-<version>-windows-x64.zip` from [Folio releases](https://github.com/rafidahad/folio-pdf-reader/releases), extract it, and open `Folio.exe`. Double-click **Add Folio to Start menu.cmd** in the same folder to add Folio to the Start menu and to the **Open with** menu of PDF files. To build the program from a checkout, or to install from source instead, see the [Windows guide](docs/INSTALL-WINDOWS.md).
+Windows 10 and 11 users can run the standalone **Folio.exe** without installing Python. Download `Folio-<version>-windows-x64.zip` from [Folio releases](https://github.com/rafidahad/folio-pdf-reader/releases), extract it, and open `Folio.exe`. Double-click **Add Folio to Start menu.cmd** in the same folder to add Folio to the Start menu and to the **Open with** menu of PDF files. Once published to Winget, you can also install it with `winget install rafidahad.Folio`. To build the program from a checkout, or to install from source instead, see the [Windows guide](docs/INSTALL-WINDOWS.md).
 
 ## Try your first book
 
@@ -33,7 +38,7 @@ Launch Folio to reopen your last PDF at its saved scroll position. Press **Space
 
 ## Updates
 
-When it starts, Folio asks the project's releases page, at most once a day, whether a newer version exists, and opens a window when there is one. Clear **Check for updates when Folio starts** in that window to stop. Nothing else Folio does needs a connection. After Folio has been replaced by a newer build, it says so the next time it opens and lists what changed.
+When it starts, Folio asks the project's releases page, at most once a day, whether a newer version exists, and opens a window when there is one. Clear **Check for updates when Folio starts** in that window to stop. Nothing else Folio does needs a connection. Flatpak installations skip the startup network check and update through `flatpak update` or your desktop's software center. After Folio has been replaced by a newer build, it says so the next time it opens and lists what changed.
 
 ## Participate
 

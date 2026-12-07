@@ -1,0 +1,49 @@
+name: Publish to Winget
+
+on:
+  release:
+    types: [released]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish to Winget (e.g. v0.2.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    steps:
+      - name: Check Winget publishing prerequisites
+        id: check
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
+        run: |
+          if (-not $env:WINGET_TOKEN) {
+            Write-Host "::notice::WINGET_TOKEN secret is not set; skipping automatic Winget submission."
+            "ready=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            exit 0
+          }
+          $assets = gh release view $env:RELEASE_TAG --repo "${{ github.repository }}" --json assets -q ".assets[].name"
+          if ($assets -notmatch '^Folio-.*-windows-x64\.zip$') {
+            Write-Host "::notice::Release $env:RELEASE_TAG has no Windows x64 zip asset yet; skipping Winget submission."
+            "ready=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            exit 0
+          }
+          "ready=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=$env:RELEASE_TAG" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Submit update to microsoft/winget-pkgs
+        if: steps.check.outputs.ready == 'true'
+        uses: vedantmgoyal9/winget-releaser@main
+        with:
+          identifier: rafidahad.Folio
+          release-tag: ${{ steps.check.outputs.tag }}
+          installers-regex: 'Folio-.*-windows-x64\.zip$'
+          token: ${{ secrets.WINGET_TOKEN }}

@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 import wave
 
-from .runtime import ROOT
+from .runtime import ROOT, model_dir
 MODEL_DIR = ROOT / 'voices/kokoro'
 PIPER_VOICE = ROOT / 'voices/en_US-lessac-medium.onnx'
 DEFAULT_VOICE = 'kokoro:af_heart'
@@ -34,9 +34,10 @@ class Narrator:
             from kokoro_onnx import Kokoro
             from kokoro_onnx.config import SAMPLE_RATE
             self.speaker = self.voice_id.removeprefix('kokoro:')
-            session = ort.InferenceSession(str(MODEL_DIR / 'kokoro-v1.0.onnx'),
+            models = model_dir()
+            session = ort.InferenceSession(str(models / 'kokoro-v1.0.onnx'),
                                            sess_options=opts, providers=['CPUExecutionProvider'])
-            self.voice = Kokoro.from_session(session, str(MODEL_DIR / 'voices-v1.0.bin'))
+            self.voice = Kokoro.from_session(session, str(models / 'voices-v1.0.bin'))
             self.style = self.voice.get_voice_style(self.speaker)
             self.lang = 'en-gb' if self.speaker.startswith('b') else 'en-us'
             self.rate = SAMPLE_RATE

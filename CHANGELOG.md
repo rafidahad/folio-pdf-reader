@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Install and update Folio on Linux with one command, either through the self-hosted Flatpak repository or the standalone `install-linux.sh` release script.
+
+- Keep the narration speed dropdown readable on dark Linux desktop themes.
+
 - Run Folio on Windows 10 and 11, as the standalone program `Folio.exe` or from a source checkout. Setup adds Folio to the Start menu and to the **Open with** menu of PDF files.
 
 - Import Piper voices on systems whose default text encoding is not UTF-8.

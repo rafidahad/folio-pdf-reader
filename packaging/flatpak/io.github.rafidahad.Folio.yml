@@ -1,0 +1,89 @@
+id: io.github.rafidahad.Folio
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+command: folio
+finish-args:
+  - --share=ipc
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --socket=pulseaudio
+  - --device=dri
+  - --filesystem=home
+
+modules:
+  - name: xcb-util-cursor
+    cleanup:
+      - /include
+      - /lib/pkgconfig
+      - /lib/*.la
+    sources:
+      - type: archive
+        url: https://xorg.freedesktop.org/archive/individual/lib/xcb-util-cursor-0.1.6.tar.xz
+        sha256: fdeb8bd127873519be5cc70dcd0d3b5d33b667877200f9925a59fdcad8f7a933
+
+  - python-deps.json
+
+  - name: folio
+    buildsystem: simple
+    build-commands:
+      - install -d ${FLATPAK_DEST}/share/folio/folio
+      - cp -r folio/. ${FLATPAK_DEST}/share/folio/folio/
+      - find ${FLATPAK_DEST}/share/folio/folio -name '__pycache__' -type d -exec rm -rf {} +
+      - install -Dm644 ocr/eng.traineddata ${FLATPAK_DEST}/share/folio/ocr/eng.traineddata
+      - install -Dm644 ocr/COPYRIGHT ${FLATPAK_DEST}/share/folio/ocr/COPYRIGHT
+      - 'install -Dm644 "output/pdf/Reading by ear.pdf" "${FLATPAK_DEST}/share/folio/output/pdf/Reading by ear.pdf"'
+      - install -Dm644 voices/kokoro/LICENSE ${FLATPAK_DEST}/share/folio/voices/kokoro/LICENSE
+      - install -Dm644 CHANGELOG.md ${FLATPAK_DEST}/share/folio/CHANGELOG.md
+      - install -Dm644 packaging/linux/io.github.rafidahad.Folio.svg ${FLATPAK_DEST}/share/folio/packaging/linux/io.github.rafidahad.Folio.svg
+      - install -Dm644 packaging/linux/io.github.rafidahad.Folio.svg ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/io.github.rafidahad.Folio.svg
+      - sed 's|@LAUNCHER@|folio|g' packaging/linux/io.github.rafidahad.Folio.desktop.in > io.github.rafidahad.Folio.desktop
+      - install -Dm644 io.github.rafidahad.Folio.desktop ${FLATPAK_DEST}/share/applications/io.github.rafidahad.Folio.desktop
+      - install -Dm644 packaging/flatpak/io.github.rafidahad.Folio.metainfo.xml ${FLATPAK_DEST}/share/metainfo/io.github.rafidahad.Folio.metainfo.xml
+      - install -Dm755 folio-launcher ${FLATPAK_DEST}/bin/folio
+      - install -Dm755 apply_extra ${FLATPAK_DEST}/bin/apply_extra
+    sources:
+      - type: dir
+        path: ../../folio
+        dest: folio
+      - type: dir
+        path: ../../ocr
+        dest: ocr
+      - type: file
+        path: ../../output/pdf/Reading by ear.pdf
+        dest: output/pdf
+      - type: file
+        path: ../../voices/kokoro/LICENSE
+        dest: voices/kokoro
+      - type: file
+        path: ../../CHANGELOG.md
+      - type: file
+        path: ../../packaging/linux/io.github.rafidahad.Folio.svg
+        dest: packaging/linux
+      - type: file
+        path: ../../packaging/linux/io.github.rafidahad.Folio.desktop.in
+        dest: packaging/linux
+      - type: file
+        path: io.github.rafidahad.Folio.metainfo.xml
+        dest: packaging/flatpak
+      - type: script
+        dest-filename: folio-launcher
+        commands:
+          - export PYTHONPATH="/app/share/folio${PYTHONPATH:+:$PYTHONPATH}"
+          - exec python3 -m folio "$@"
+      - type: script
+        dest-filename: apply_extra
+        commands:
+          - set -e
+          - test -f kokoro-v1.0.onnx
+          - test -f voices-v1.0.bin
+      - type: extra-data
+        filename: kokoro-v1.0.onnx
+        url: https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx
+        sha256: 7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5
+        size: 325532387
+      - type: extra-data
+        filename: voices-v1.0.bin
+        url: https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
+        sha256: bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d
+        size: 28214398

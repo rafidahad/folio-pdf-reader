@@ -4,6 +4,7 @@ from hashlib import sha256
 import json
 import multiprocessing
 from pathlib import Path
+import shutil
 import threading
 from tempfile import TemporaryDirectory
 
@@ -19,7 +20,7 @@ from PySide6.QtWidgets import (
 from . import __version__
 from .book import Book, Layout, PasswordRequired, recognize
 from .player import Playback
-from .runtime import ICON, ROOT, worker_command
+from .runtime import ICON, ROOT, in_flatpak, worker_command
 from .style import CSS, follow_list_palette, icon
 from .update import build, latest_release, newer, notes
 from .view import Pages
@@ -258,7 +259,8 @@ class Reader(QMainWindow):
 
     def check_for_release(self):
         """Ask the project's releases, at most once a day, whether a newer version exists."""
-        if (not self.settings.value('checkUpdates', True, type=bool)
+        if (in_flatpak()
+                or not self.settings.value('checkUpdates', True, type=bool)
                 or self.settings.value('releaseChecked') == date.today().isoformat()):
             return
         threading.Thread(target=self.fetch_release, daemon=True).start()
@@ -571,8 +573,12 @@ class Reader(QMainWindow):
         try:
             # On Windows the encoder can still hold the temporary audio file
             # briefly after a cancellation, so a failed cleanup is not fatal.
-            self.export_temp = TemporaryDirectory(prefix='.folio-',dir=self.destination.parent,
-                                                  ignore_cleanup_errors=True)
+            try:
+                self.export_temp = TemporaryDirectory(prefix='.folio-',dir=self.destination.parent,
+                                                      ignore_cleanup_errors=True)
+            except OSError:
+                # Portal or read-only parent mounts may forbid sibling temp folders.
+                self.export_temp = TemporaryDirectory(prefix='folio-',ignore_cleanup_errors=True)
         except OSError as exc:
             self.issue(str(exc))
             return
@@ -622,7 +628,11 @@ class Reader(QMainWindow):
                 if code:
                     lines = bytes(job.readAllStandardError()).decode(errors='replace').strip().splitlines()
                     raise RuntimeError(lines[-1] if lines else 'The export process could not start.')
-                (Path(self.export_temp.name)/'book.m4b').replace(self.destination)
+                built = Path(self.export_temp.name)/'book.m4b'
+                try:
+                    built.replace(self.destination)
+                except OSError:
+                    shutil.copyfile(built, self.destination)
                 self.status.setText('Audiobook saved')
                 self.status.setToolTip(str(self.destination))
         except Exception as exc:

@@ -8,3 +8,5 @@ git show "refs/tags/$tag:folio/__init__.py" | grep -Fxq "__version__ = '$version
 mkdir -p dist
 git archive --format=tar.gz --prefix="folio-$version/" --output="dist/folio-$version.tar.gz" "refs/tags/$tag"
 (cd dist && sha256sum "folio-$version.tar.gz" > SHA256SUMS)
+git show "refs/tags/$tag:scripts/install-linux.sh" > dist/install-linux.sh
+chmod +x dist/install-linux.sh
