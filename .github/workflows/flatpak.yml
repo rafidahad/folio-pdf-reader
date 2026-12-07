@@ -68,16 +68,18 @@ jobs:
 
       - name: Smoke-test Flatpak sandbox
         run: |
-          flatpak-builder --user --run build-dir "packaging/flatpak/${APP_ID}.yml" \
+          flatpak-builder --run build-dir "packaging/flatpak/${APP_ID}.yml" \
             sh -euc '
               export PYTHONPATH="/app/share/folio${PYTHONPATH:+:$PYTHONPATH}"
               export QT_QPA_PLATFORM=offscreen
               python3 - <<"PY"
           import imageio_ffmpeg, kokoro_onnx, onnxruntime, piper, pymupdf
+          from PySide6.QtMultimedia import QMediaPlayer
           from PySide6.QtWidgets import QApplication
           from folio import __version__
           from folio.app import GUIDE
           from folio.runtime import ICON, ROOT, in_flatpak
+          app = QApplication([])
           assert in_flatpak(), "expected Flatpak sandbox"
           assert ICON.is_file(), ICON
           assert GUIDE.is_file(), GUIDE
