@@ -1,6 +1,6 @@
 # Folio
 
-Folio is a Linux desktop PDF reader for people who want to listen while they read. Drag across a passage to hear it once, or let Folio narrate an entire book while highlighting each sentence on the original page. Speech, English OCR, and audiobook export run on your computer.
+Folio is a desktop PDF reader for Linux and Windows for people who want to listen while they read. Drag across a passage to hear it once, or let Folio narrate an entire book while highlighting each sentence on the original page. Speech, English OCR, and audiobook export run on your computer.
 
 ## Install on Linux
 
@@ -15,6 +15,10 @@ cd ~/.local/opt/folio-pdf-reader
 
 Open **Folio** from your app menu or choose **Open With → Folio** on a PDF. The launcher points to your installation folder. Keep that folder in place. The [installation guide](docs/INSTALL.md) also covers installing a numbered release without Git, prerequisites, updates, and removal.
 
+## Run on Windows
+
+Windows 10 and 11 users can run the standalone **Folio.exe** without installing Python. Download `Folio-<version>-windows-x64.zip` from [Folio releases](https://github.com/rafidahad/folio-pdf-reader/releases), extract it, and open `Folio.exe`. Double-click **Add Folio to Start menu.cmd** in the same folder to add Folio to the Start menu and to the **Open with** menu of PDF files. To build the program from a checkout, or to install from source instead, see the [Windows guide](docs/INSTALL-WINDOWS.md).
+
 ## Try your first book
 
 1. Open Folio. Its two-page reading guide is ready to play.
@@ -26,6 +30,10 @@ Open **Folio** from your app menu or choose **Open With → Folio** on a PDF. Th
 Heart and Michael speak American English. Emma and George speak British English. Compatible Piper voices can be imported from local ONNX files. [Hear the default Heart voice](output/audio/Heart%20preview.wav).
 
 Launch Folio to reopen your last PDF at its saved scroll position. Press **Space** or **Resume book** to continue continuous narration from the saved point within the sentence. If you change the voice or speed, Folio resumes at the start of that sentence. With no listening bookmark, **Space** reads from the visible text. Scanned pages use local English OCR. Reading order on complex tables and uneven columns can vary, and a manual selection can help.
+
+## Updates
+
+When it starts, Folio asks the project's releases page, at most once a day, whether a newer version exists, and opens a window when there is one. Clear **Check for updates when Folio starts** in that window to stop. Nothing else Folio does needs a connection. After Folio has been replaced by a newer build, it says so the next time it opens and lists what changed.
 
 ## Participate
 

@@ -1,13 +1,14 @@
 from concurrent.futures import ProcessPoolExecutor
+from datetime import date
 from hashlib import sha256
 import json
 import multiprocessing
 from pathlib import Path
-import sys
+import threading
 from tempfile import TemporaryDirectory
 
-from PySide6.QtCore import QProcess, QSettings, Qt, QTimer
-from PySide6.QtGui import QIcon, QKeySequence, QShortcut
+from PySide6.QtCore import QProcess, QSettings, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout,
     QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
@@ -15,12 +16,14 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
-from . import APP_ID
+from . import __version__
 from .book import Book, Layout, PasswordRequired, recognize
 from .player import Playback
-from .style import CSS, icon
+from .runtime import ICON, ROOT, worker_command
+from .style import CSS, follow_list_palette, icon
+from .update import build, latest_release, newer, notes
 from .view import Pages
-from .voice import BUILTIN_VOICES, DEFAULT_VOICE, PIPER_VOICE, ROOT
+from .voice import BUILTIN_VOICES, DEFAULT_VOICE, PIPER_VOICE
 
 GUIDE = ROOT / 'output/pdf/Reading by ear.pdf'
 
@@ -53,7 +56,24 @@ def button(text, slot, name='', glyph=None, hint=None):
     return item
 
 
+def release_prompt(parent, tag, page, checking):
+    """What to do about a newer release. The answer is the button that was clicked."""
+    box = QMessageBox(QMessageBox.Information, 'Update available',
+                      f'Folio {tag.removeprefix("v")} is available. This is Folio {__version__}.', parent=parent)
+    box.setInformativeText(f'Get the new version from {page}')
+    box.opened = box.addButton('Open the releases page', QMessageBox.AcceptRole)
+    box.skipped = box.addButton('Skip this version', QMessageBox.ActionRole)
+    box.addButton('Remind me tomorrow', QMessageBox.RejectRole)
+    # PySide leaves a checkbox made here owned by Python, so the box must hold on to it as well.
+    box.check = QCheckBox('Check for updates when Folio starts')
+    box.setCheckBox(box.check)
+    box.check.setChecked(checking)
+    return box
+
+
 class Reader(QMainWindow):
+    release_checked = Signal(object)
+
     def __init__(self, path=None):
         super().__init__()
         self.settings = QSettings('FolioReader', 'Folio')
@@ -64,7 +84,7 @@ class Reader(QMainWindow):
         self.scan_timer = QTimer(self, interval=120)
         self.scan_timer.timeout.connect(self.check_scans)
         self.setWindowTitle('Folio')
-        app_icon = QIcon(str(ROOT / 'packaging/linux' / f'{APP_ID}.svg'))
+        app_icon = QIcon(str(ICON))
         QApplication.setWindowIcon(app_icon)
         self.setWindowIcon(app_icon)
         self.resize(1160, 820)
@@ -125,6 +145,7 @@ class Reader(QMainWindow):
         chosen = self.voices.findData(self.saved_voice)
         self.voices.setCurrentIndex(max(0, chosen))
         self.voices.activated.connect(self.voice_selected)
+        follow_list_palette(self.voices)
         column.addWidget(self.voices)
         column.addWidget(label('Runs on this device','muted'))
 
@@ -192,6 +213,7 @@ class Reader(QMainWindow):
         for rate in (.75,1.,1.25,1.5,1.75,2.):
             self.speed.addItem(f'{rate:g}×',rate)
         self.speed.setCurrentIndex(max(0,self.speed.findData(self.settings.value('speed',1.,type=float))))
+        follow_list_palette(self.speed)
         self.speed.activated.connect(self.settings_changed)
         controls.addWidget(self.speed)
         speaker = label('')
@@ -222,6 +244,47 @@ class Reader(QMainWindow):
             self.open_book(last)
         if not self.book:
             self.open_book(GUIDE, remember=False)
+        self.release_checked.connect(self.release_found)
+        self.announce_build()
+        self.check_for_release()
+
+    def announce_build(self):
+        """Say what changed once the files in use have been replaced by a newer build."""
+        current, description = build()
+        known = self.settings.value('knownBuild', '', type=str)
+        self.settings.setValue('knownBuild', current)
+        if known and known != current:
+            QMessageBox.information(self, 'Folio was updated', f'{description}\n\n{notes()}')
+
+    def check_for_release(self):
+        """Ask the project's releases, at most once a day, whether a newer version exists."""
+        if (not self.settings.value('checkUpdates', True, type=bool)
+                or self.settings.value('releaseChecked') == date.today().isoformat()):
+            return
+        threading.Thread(target=self.fetch_release, daemon=True).start()
+
+    def fetch_release(self):
+        try:
+            release = latest_release()
+        except (OSError, ValueError, KeyError):  # offline, rate-limited, or nothing published yet
+            release = None
+        self.release_checked.emit(release)
+
+    def release_found(self, release):
+        if not release:
+            return  # nothing was learned, so ask again next time Folio starts
+        tag, page = release
+        self.settings.setValue('releaseChecked', date.today().isoformat())
+        checking = self.settings.value('checkUpdates', True, type=bool)
+        if newer(tag) and tag != self.settings.value('skippedRelease', '', type=str):
+            prompt = release_prompt(self, tag, page, checking)
+            prompt.exec()
+            if prompt.checkBox().isChecked() != checking:
+                self.settings.setValue('checkUpdates', prompt.checkBox().isChecked())
+            if prompt.clickedButton() is prompt.opened:
+                QDesktopServices.openUrl(QUrl(page))
+            elif prompt.clickedButton() is prompt.skipped:
+                self.settings.setValue('skippedRelease', tag)
 
     def issue(self, message):
         self.status.setText('Needs attention')
@@ -506,7 +569,10 @@ class Reader(QMainWindow):
                     f'Replace {self.destination.name}?') != QMessageBox.Yes:
                 return
         try:
-            self.export_temp = TemporaryDirectory(prefix='.folio-',dir=self.destination.parent)
+            # On Windows the encoder can still hold the temporary audio file
+            # briefly after a cancellation, so a failed cleanup is not fatal.
+            self.export_temp = TemporaryDirectory(prefix='.folio-',dir=self.destination.parent,
+                                                  ignore_cleanup_errors=True)
         except OSError as exc:
             self.issue(str(exc))
             return
@@ -521,14 +587,14 @@ class Reader(QMainWindow):
         job.setWorkingDirectory(str(ROOT))
         job.readyReadStandardOutput.connect(self.export_progress)
         job.finished.connect(self.export_finished)
-        job.start(sys.executable,['-m','folio.export'])
+        job.start(*worker_command('folio.export'))
         if not job.waitForStarted(2000):
             self.export_finished(-1)
             return
         args = dict(path=str(self.book.path),password=self.book.password,voice=self.voices.currentData(),
                     speed=self.speed.currentData(),folder=self.export_temp.name)
         job.write((json.dumps(args)+'\n').encode())
-        job.closeWriteChannel()
+        # stdin stays open: it is the cancel channel that cancel_export() speaks into.
 
     def export_progress(self):
         while self.export_job and self.export_job.canReadLine():
@@ -539,7 +605,11 @@ class Reader(QMainWindow):
     def cancel_export(self):
         if self.export_job:
             self.export_cancelled = True
-            self.export_job.terminate()
+            job = self.export_job
+            job.write(b'stop\n')
+            # The worker stops its encoder on request. A worker still inside a long
+            # synthesis is then forced, by which time that encoder is already gone.
+            QTimer.singleShot(3000,lambda: job.kill() if self.export_job is job else None)
 
     def export_finished(self, code, *_):
         job, self.export_job = self.export_job, None
@@ -578,7 +648,13 @@ class Reader(QMainWindow):
                 return
             job = self.export_job
             self.cancel_export()
-            job.waitForFinished(3000)
+            if not job.waitForFinished(3000):
+                # No event loop is left to finish the job, so do it here rather
+                # than leave the export folder beside the user's audiobook.
+                job.kill()
+                job.waitForFinished(1000)
+                self.export_job = None
+            self.export_temp.cleanup()
         self.save_view()
         self.player.close()
         self.scan_timer.stop()

@@ -71,3 +71,4 @@ This removes the per-user app entry and icon. You can then delete that installat
 | Missing voice or checksum error | Rerun `./install.sh` with internet access. Setup checks both assets against the expected SHA-256 values before using them. |
 | App menu icon missing after moving the folder | Rerun the installer from its permanent location and reopen Folio. Launcher files go under `applications/` and icons under `icons/hicolor/` inside your user data directory, usually `~/.local/share`. |
 | No sound | Check Folio's volume and the active output device in desktop sound settings. Use **Export audio** to check narration independently of that device. |
+| A window about a new version opens | Folio asks the project's releases page for a newer version when it starts, at most once a day. Clear **Check for updates when Folio starts** in that window. |

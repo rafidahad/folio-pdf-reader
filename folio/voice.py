@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 import wave
 
-ROOT = Path(__file__).resolve().parent.parent
+from .runtime import ROOT
 MODEL_DIR = ROOT / 'voices/kokoro'
 PIPER_VOICE = ROOT / 'voices/en_US-lessac-medium.onnx'
 DEFAULT_VOICE = 'kokoro:af_heart'
@@ -14,6 +14,11 @@ BUILTIN_VOICES = {
 }
 if PIPER_VOICE.is_file() and PIPER_VOICE.with_suffix('.onnx.json').is_file():
     BUILTIN_VOICES[str(PIPER_VOICE)] = 'Lessac · US English'
+
+
+def piper_config(path):
+    """The JSON beside a Piper voice model, always UTF-8: its keys include IPA characters."""
+    return json.loads(Path(str(path) + '.json').read_text(encoding='utf-8'))
 
 
 class Narrator:
@@ -38,7 +43,7 @@ class Narrator:
         else:
             from piper import PiperVoice
             from piper.config import PiperConfig
-            config = PiperConfig.from_dict(json.loads(Path(str(path) + '.json').read_text()))
+            config = PiperConfig.from_dict(piper_config(path))
             if config.phoneme_type.value not in ('espeak', 'text'):
                 raise ValueError('Choose a Piper voice with the bundled eSpeak or text phonemizer.')
             self.voice = PiperVoice(config=config, session=ort.InferenceSession(

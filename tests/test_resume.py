@@ -26,6 +26,13 @@ class SessionTests(unittest.TestCase):
         factory = patch('folio.app.QSettings', side_effect=lambda *_: QSettings(str(settings), QSettings.IniFormat))
         factory.start()
         self.addCleanup(factory.stop)
+        offline = QSettings(str(settings), QSettings.IniFormat)
+        offline.setValue('checkUpdates', False)  # the tests do not ask the network for releases
+        offline.sync()
+        # A failed open would otherwise wait forever on a modal dialog.
+        dialog = patch.object(Reader,'issue',side_effect=lambda message: self.fail(message))
+        dialog.start()
+        self.addCleanup(dialog.stop)
         self.pdf = self.folder / 'A book.pdf'
         with pdf.open() as doc:
             for n in range(6):
@@ -50,7 +57,7 @@ class SessionTests(unittest.TestCase):
 
         reader = self.open()
         try:
-            self.assertEqual(reader.book.path, self.pdf)
+            self.assertEqual(reader.book.path, self.pdf.resolve())  # the book keeps the full path
             page, fraction = reader.pages.position()
             self.assertEqual(page, 4)
             self.assertAlmostEqual(fraction, .35, places=2)

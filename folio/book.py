@@ -5,6 +5,8 @@ from pathlib import Path
 import re
 import pymupdf as pdf
 
+from .runtime import ROOT
+
 
 @dataclass(frozen=True)
 class Passage:
@@ -166,7 +168,7 @@ def recognize(path, password, index):
             doc.authenticate(password)
         page = doc[index]
         recognized = page.get_textpage_ocr(language='eng', dpi=220, full=True,
-                                           tessdata=str(Path(__file__).resolve().parent.parent / 'ocr'))
+                                           tessdata=str(ROOT / 'ocr'))
         return layout_for(page, recognized)
 
 
