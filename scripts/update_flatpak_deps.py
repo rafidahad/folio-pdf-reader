@@ -63,7 +63,7 @@ def build_module(sources):
         'build-commands': [
             'python3 -m pip install --verbose --exists-action=i --no-index '
             '--find-links="file://${PWD}" --prefix=${FLATPAK_DEST} '
-            '--no-build-isolation --no-deps *.whl',
+            '--no-build-isolation --no-deps --ignore-installed *.whl',
         ],
         'sources': sources,
     }

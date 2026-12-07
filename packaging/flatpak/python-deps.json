@@ -2,7 +2,7 @@
   "name": "python-deps",
   "buildsystem": "simple",
   "build-commands": [
-    "python3 -m pip install --verbose --exists-action=i --no-index --find-links=\"file://${PWD}\" --prefix=${FLATPAK_DEST} --no-build-isolation --no-deps *.whl"
+    "python3 -m pip install --verbose --exists-action=i --no-index --find-links=\"file://${PWD}\" --prefix=${FLATPAK_DEST} --no-build-isolation --no-deps --ignore-installed *.whl"
   ],
   "sources": [
     {
