@@ -184,6 +184,37 @@ class DocumentFormatTests(unittest.TestCase):
         self.assertIn('github.com/user', row2)
         self.assertNotIn('https://', row2)
 
+    def test_bangla_markdown_and_paste_preserve_unicode_and_split_on_dari(self):
+        md_text = (
+            '# বাংলাদেশের নদীমাতৃক প্রকৃতি\n\n'
+            'ঢাকা বাংলাদেশের রাজধানী। পদ্মা, মেঘনা ও যমুনা আমাদের প্রধান নদী।\n\n'
+            'আপনি কি অফলাইন অডিও বই শুনতে ভালোবাসেন? দারুণ!\n'
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            md_path = Path(tmp) / 'bangla.md'
+            md_path.write_text(md_text, encoding='utf-8')
+            book = Book(md_path)
+            try:
+                passages = [p.text for p in book.layout(0).passages(0)]
+                self.assertEqual(passages, [
+                    'বাংলাদেশের নদীমাতৃক প্রকৃতি',
+                    'ঢাকা বাংলাদেশের রাজধানী।',
+                    'পদ্মা, মেঘনা ও যমুনা আমাদের প্রধান নদী।',
+                    'আপনি কি অফলাইন অডিও বই শুনতে ভালোবাসেন?',
+                    'দারুণ!',
+                ])
+            finally:
+                book.close()
+
+        segs = parse_paste_segments(md_text, chat_mode=True, clean_markdown=True)
+        self.assertEqual([s.text for s in segs], [
+            'বাংলাদেশের নদীমাতৃক প্রকৃতি',
+            'ঢাকা বাংলাদেশের রাজধানী।',
+            'পদ্মা, মেঘনা ও যমুনা আমাদের প্রধান নদী।',
+            'আপনি কি অফলাইন অডিও বই শুনতে ভালোবাসেন?',
+            'দারুণ!',
+        ])
+
 
 if __name__ == '__main__':
     unittest.main()

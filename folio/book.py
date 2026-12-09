@@ -53,7 +53,7 @@ class Layout:
         # Keep names and academic references attached to their abbreviations.
         abbreviations = {match.end() for match in re.finditer(
             r"\b(?:Dr|Mr|Mrs|Ms|Prof|Rev|Figs?|Eqs?|Refs?|Secs?|i\.e|e\.g)\.(?=\s+\w)", chunk, flags=re.IGNORECASE)}
-        boundaries = [m.end() for m in re.finditer(r'(?:[.!?。！？]+[”’"\')]*)(?=\s|$)|\n\n+', chunk) if m.end() not in abbreviations]
+        boundaries = [m.end() for m in re.finditer(r'(?:[.!?।॥。！？]+[”’"\')]*)(?=\s|$)|\n\n+', chunk) if m.end() not in abbreviations]
         pos = 0
         for stop in [*boundaries, len(chunk)]:
             a, b = pos, stop
@@ -177,6 +177,127 @@ class PasswordRequired(ValueError):
     pass
 
 
+def _visual_lines_in_rect(raw_bboxes, rect):
+    """Merge fragmented MuPDF glyph-line boxes inside a block rect into true visual lines."""
+    bx0, by0, bx1, by1 = rect
+    hits = []
+    for x0, y0, x1, y1 in raw_bboxes:
+        cy = (y0 + y1) / 2.0
+        if by0 - 3.0 <= cy <= by1 + 3.0 and x1 >= bx0 - 4.0 and x0 <= bx1 + 4.0:
+            hits.append((x0, y0, x1, y1))
+    if hits:
+        hits.sort(key=lambda b: ((b[1] + b[3]) / 2.0, b[0]))
+        rows = []
+        for x0, y0, x1, y1 in hits:
+            cy = (y0 + y1) / 2.0
+            h = max(1.0, y1 - y0)
+            placed = False
+            for row in rows:
+                rcy = (row[1] + row[3]) / 2.0
+                rh = max(1.0, row[3] - row[1])
+                if abs(cy - rcy) <= max(3.5, 0.45 * max(h, rh)):
+                    row[0] = min(row[0], x0)
+                    row[1] = min(row[1], y0)
+                    row[2] = max(row[2], x1)
+                    row[3] = max(row[3], y1)
+                    placed = True
+                    break
+            if not placed:
+                rows.append([x0, y0, x1, y1])
+        rows.sort(key=lambda r: r[1])
+        return [tuple(r) for r in rows]
+
+    # Fallback when PDF spans are unavailable: slice block vertically into approximate lines.
+    height = max(1.0, by1 - by0)
+    count = max(1, round(height / 17.5))
+    step = height / count
+    return [(bx0, by0 + i * step, bx1, by0 + (i + 1) * step) for i in range(count)]
+
+
+def _distribute_text_to_lines(text, line_rects):
+    """Split block text across its visual lines proportionally by line width at word boundaries."""
+    if len(line_rects) <= 1 or not text:
+        return [(text, line_rects[0])]
+    widths = [max(1.0, r[2] - r[0]) for r in line_rects]
+    total_w = sum(widths)
+    total_len = len(text)
+    result = []
+    pos = 0
+    cum_w = 0.0
+    last_idx = len(line_rects) - 1
+    for idx, rect in enumerate(line_rects):
+        if idx == last_idx:
+            seg = text[pos:].strip()
+            if seg:
+                result.append((seg, rect))
+            break
+        cum_w += widths[idx]
+        target = min(total_len, max(pos + 1, round(total_len * cum_w / total_w)))
+        if target >= total_len:
+            seg = text[pos:].strip()
+            if seg:
+                result.append((seg, rect))
+            pos = total_len
+            break
+        # Snap split point to the nearest word boundary around target.
+        left_sp = text.rfind(' ', pos + 1, min(total_len, target + 8))
+        right_sp = text.find(' ', max(pos + 1, target - 6))
+        candidates = [p for p in (left_sp, right_sp) if pos < p < total_len]
+        cut = min(candidates, key=lambda p: abs(p - target)) if candidates else target
+        seg = text[pos:cut].strip()
+        if seg:
+            result.append((seg, rect))
+        pos = cut
+        while pos < total_len and text[pos] == ' ':
+            pos += 1
+    return result or [(text, line_rects[0])]
+
+
+def _layouts_from_blocks(doc, page_blocks):
+    """Build lossless Unicode Layouts with line- and char-level boxes (for Indic/Bangla docs)."""
+    layouts = {}
+    for page_idx, blocks in page_blocks.items():
+        raw_bboxes = []
+        if 0 <= page_idx < len(doc):
+            try:
+                raw = doc[page_idx].get_text(
+                    'dict', flags=pdf.TEXTFLAGS_DICT & ~pdf.TEXT_PRESERVE_IMAGES
+                )
+                for blk in raw.get('blocks', ()):
+                    if blk.get('type') == 0:
+                        for ln in blk.get('lines', ()):
+                            raw_bboxes.append(tuple(ln['bbox']))
+            except Exception:
+                pass
+
+        chars, boxes, lines = [], [], []
+        for idx, (text, rect) in enumerate(blocks):
+            clean = ' '.join(text.split())
+            if not clean:
+                continue
+            if idx > 0 and chars:
+                chars.extend(('\n', '\n'))
+                boxes.extend((None, None))
+            vlines = _visual_lines_in_rect(raw_bboxes, rect)
+            distributed = _distribute_text_to_lines(clean, vlines)
+            for l_idx, (line_text, lrect) in enumerate(distributed):
+                if l_idx > 0:
+                    chars.append(' ')
+                    boxes.append(None)
+                lx0, ly0, lx1, ly1 = lrect
+                width = max(1.0, lx1 - lx0)
+                n_ch = max(1, len(line_text))
+                start = len(chars)
+                for j, ch in enumerate(line_text):
+                    cx0 = lx0 + width * (j / n_ch)
+                    cx1 = lx0 + width * ((j + 1) / n_ch)
+                    chars.append(ch)
+                    boxes.append((cx0, ly0, cx1, ly1))
+                lines.append((start, len(chars), lrect, (1.0, 0.0)))
+        layouts[page_idx] = Layout(''.join(chars), boxes, lines)
+    return layouts
+
+
 class Book:
     def __init__(self, path, password=''):
         self.path = Path(path).resolve()
@@ -193,16 +314,18 @@ class Book:
             self.toc = [(title, page-1) for _, title, page in self.doc.get_toc()
                         if 1 <= page <= len(self.doc)]
             self.title = (self.doc.metadata or {}).get('title') or self.path.stem
+            self._unicode_layouts = {}
         else:
-            data, toc, title = render_document(self.path)
+            data, toc, title, page_blocks = render_document(self.path, return_blocks=True)
             self.doc = pdf.open(stream=data, filetype='pdf')
             if not self.doc.page_count:
                 self.doc.close()
                 raise ValueError('This document has no pages.')
             self.toc = [(label, page) for label, page in toc if 0 <= page < len(self.doc)]
             self.title = title or self.path.stem
+            self._unicode_layouts = _layouts_from_blocks(self.doc, page_blocks) if page_blocks else {}
         self.password = password
-        self.cached = lru_cache(maxsize=8)(lambda n: layout_for(self.doc[n]))
+        self.cached = lru_cache(maxsize=8)(lambda n: self._unicode_layouts[n] if n in self._unicode_layouts else layout_for(self.doc[n]))
         self.ocr = {}
 
     def layout(self, index):

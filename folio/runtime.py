@@ -33,6 +33,16 @@ def model_dir():
     return ROOT / 'voices/kokoro'
 
 
+def bangla_model_dir():
+    """Directory holding the Bangladeshi VITS ONNX voice assets."""
+    override = os.environ.get('FOLIO_BANGLA_MODEL_DIR')
+    if override:
+        return Path(override)
+    if in_flatpak() and (FLATPAK_EXTRA / 'bangladeshi-vits.onnx').is_file():
+        return FLATPAK_EXTRA
+    return ROOT / 'voices/bangla'
+
+
 def reclaim_memory():
     """Run Python GC and nudge the OS allocator to release freed native memory."""
     gc.collect()

@@ -1,6 +1,6 @@
 """Load Word (.docx), Markdown (.md), plain text (.txt), and pasted chats for reading aloud."""
 from dataclasses import dataclass
-from html import escape
+from html import escape, unescape
 import io
 from pathlib import Path
 import re
@@ -404,16 +404,81 @@ hr { border: 0; border-top: 0.8pt solid #cdd6ce; margin: 10pt 0; }
 """
 
 
-def html_to_pdf_bytes(body_html, title='Document'):
-    """Typeset semantic HTML into a clean paginated PDF and return (pdf_bytes, toc)."""
-    full_html = f'<html><head><title>{escape(title)}</title></head><body>{body_html}</body></html>'
-    story = pdf.Story(html=full_html, user_css=STORY_CSS)
+BANGLA_RE = re.compile(r'[\u0980-\u09FF]')
+
+
+def _find_bengali_font():
+    """Locate an installed Bengali TTF font for crisp Story PDF typesetting."""
+    candidates = (
+        Path('/usr/share/fonts/truetype/noto/NotoSansBengali-Regular.ttf'),
+        Path('/usr/share/fonts/truetype/noto/NotoSerifBengali-Regular.ttf'),
+        Path('/usr/share/fonts/noto/NotoSansBengali-Regular.ttf'),
+        Path('/run/host/fonts/truetype/noto/NotoSansBengali-Regular.ttf'),
+        Path('/run/host/fonts/noto/NotoSansBengali-Regular.ttf'),
+        Path('/usr/share/fonts/truetype/freefont/FreeSans.ttf'),
+        Path('/run/host/fonts/truetype/freefont/FreeSans.ttf'),
+        Path('/usr/share/fonts/truetype/lohit-bengali/Lohit-Bengali.ttf'),
+        Path('C:/Windows/Fonts/Nirmala.ttf'),
+        Path('C:/Windows/Fonts/Vrinda.ttf'),
+    )
+    for font_path in candidates:
+        if font_path.is_file():
+            return font_path
+    return None
+
+
+def _tag_blocks_for_unicode(body_html):
+    """Attach stable IDs to block elements and capture their exact clean Unicode text."""
+    block_texts = {}
+    counter = 0
+
+    def repl(match):
+        nonlocal counter
+        tag, attrs, inner = match.group(1), match.group(2), match.group(3)
+        plain = unescape(re.sub(r'<[^>]+>', ' ', inner))
+        plain = ' '.join(plain.split())
+        bid = f'folio-b{counter}'
+        counter += 1
+        block_texts[bid] = plain
+        return f'<{tag}{attrs} id="{bid}">{inner}</{tag}>'
+
+    tagged = re.sub(
+        r'<(h[1-6]|p|li|th|td|pre)(\b[^>]*)>(.*?)</\1>',
+        repl,
+        body_html,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    return tagged, block_texts
+
+
+def html_to_pdf_bytes(body_html, title='Document', return_blocks=False):
+    """Typeset semantic HTML into a clean paginated PDF and return (pdf_bytes, toc[, page_blocks])."""
+    has_bangla = bool(BANGLA_RE.search(body_html))
+    block_texts = {}
+    render_html = body_html
+    extra_css = ''
+    archive = None
+    if has_bangla:
+        render_html, block_texts = _tag_blocks_for_unicode(body_html)
+        font_path = _find_bengali_font()
+        if font_path is not None:
+            archive = pdf.Archive(str(font_path.parent))
+            extra_css = (
+                f'@font-face {{ font-family: "FolioBengali"; src: url("{font_path.name}"); }}\n'
+                'body, h1, h2, h3, h4, h5, h6, p, li, th, td, blockquote '
+                '{ font-family: "FolioBengali", sans-serif; }\n'
+            )
+
+    full_html = f'<html><head><title>{escape(title)}</title></head><body>{render_html}</body></html>'
+    story = pdf.Story(html=full_html, user_css=STORY_CSS + '\n' + extra_css, archive=archive)
     mediabox = pdf.paper_rect('letter')
     where = mediabox + (54, 52, -54, -52)
     buf = io.BytesIO()
     writer = pdf.DocumentWriter(buf)
     toc = []
     seen = set()
+    page_blocks = {}
+    seen_blocks = set()
     page_no = 0
     more = True
     while more:
@@ -428,16 +493,23 @@ def html_to_pdf_bytes(body_html, title='Document'):
                 if heading_text and key not in seen:
                     seen.add(key)
                     toc.append((heading_text, page_no - 1))
+            if has_bangla and el.open_close == 1 and el.id in block_texts and el.id not in seen_blocks:
+                seen_blocks.add(el.id)
+                text_val = block_texts[el.id]
+                if text_val:
+                    page_blocks.setdefault(page_no - 1, []).append((text_val, tuple(el.rect)))
 
         story.element_positions(collect)
         story.draw(dev)
         writer.end_page()
     writer.close()
+    if return_blocks:
+        return buf.getvalue(), toc, (page_blocks if has_bangla else None)
     return buf.getvalue(), toc
 
 
-def render_document(path):
-    """Convert .docx, .md, .markdown, or .txt into (pdf_bytes, toc, title)."""
+def render_document(path, return_blocks=False):
+    """Convert .docx, .md, .markdown, or .txt into (pdf_bytes, toc, title[, page_blocks])."""
     path = Path(path)
     suffix = path.suffix.lower()
     if suffix == '.docx':
@@ -450,6 +522,9 @@ def render_document(path):
         body_html, title = plaintext_to_html(raw, fallback_title=path.stem)
     else:
         raise ValueError(f'Unsupported file type: {suffix or path.name}')
+    if return_blocks:
+        data, toc, page_blocks = html_to_pdf_bytes(body_html, title=title, return_blocks=True)
+        return data, toc, title, page_blocks
     data, toc = html_to_pdf_bytes(body_html, title=title)
     return data, toc, title
 
@@ -542,7 +617,7 @@ def clean_for_speech(text):
     # Clean repeated separator dashes/equals (---, ===) while keeping normal hyphens and em-dashes.
     text = re.sub(r'[-=]{3,}', ' ', text)
     # Normalize spacing before punctuation.
-    text = re.sub(r'\s+([,.;:!?])', r'\1', text)
+    text = re.sub(r'\s+([,.;:!?।॥])', r'\1', text)
     return ' '.join(text.split())
 
 
@@ -608,7 +683,7 @@ def _split_prose_sentences(speaker, raw_chunk, base_offset, clean_markdown=True)
         r"\b(?:Dr|Mr|Mrs|Ms|Prof|Rev|Figs?|Eqs?|Refs?|Secs?|i\.e|e\.g)\.(?=\s+\w)",
         flags=re.IGNORECASE,
     )
-    sentence_re = re.compile(r'(?:[.!?。！？]+[”’"\')\*`]*)(?=\s|$)|\n\n+')
+    sentence_re = re.compile(r'(?:[.!?।॥。！？]+[”’"\')\*`]*)(?=\s|$)|\n\n+')
     abbrevs = {m.end() for m in abbreviations_re.finditer(raw_chunk)}
     stops = [m.end() for m in sentence_re.finditer(raw_chunk) if m.end() not in abbrevs]
     pos = 0

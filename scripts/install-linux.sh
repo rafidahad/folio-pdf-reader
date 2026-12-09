@@ -223,14 +223,17 @@ fi
 
 ensure_runtime_tool
 
-# Reuse verified Kokoro weights and any imported Piper voices across updates.
+# Reuse verified Kokoro/Bangla weights and any imported Piper voices across updates.
 if [ -d "$INSTALL_DIR/voices" ]; then
-    mkdir -p "$SOURCE_DIR/voices/kokoro"
+    mkdir -p "$SOURCE_DIR/voices/kokoro" "$SOURCE_DIR/voices/bangla"
     for model in kokoro-v1.0.onnx voices-v1.0.bin; do
         if [ -f "$INSTALL_DIR/voices/kokoro/$model" ]; then
             cp -p "$INSTALL_DIR/voices/kokoro/$model" "$SOURCE_DIR/voices/kokoro/$model"
         fi
     done
+    if [ -f "$INSTALL_DIR/voices/bangla/bangladeshi-vits.onnx" ]; then
+        cp -p "$INSTALL_DIR/voices/bangla/bangladeshi-vits.onnx" "$SOURCE_DIR/voices/bangla/bangladeshi-vits.onnx"
+    fi
     for voice in "$INSTALL_DIR/voices/"*.onnx "$INSTALL_DIR/voices/"*.onnx.json; do
         if [ -f "$voice" ]; then
             cp -p "$voice" "$SOURCE_DIR/voices/"

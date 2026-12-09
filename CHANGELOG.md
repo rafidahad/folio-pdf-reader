@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 1.1.1
+
+Offline Bangladeshi Bangla narration with automatic Bangla detection, automatic GPU/CPU acceleration, and selection playback bug fixes.
+
+- **Offline Bangladeshi Bangla TTS (`Bangladeshi VITS · Bangla`):** Added a built-in 114 MB ONNX Bangladeshi Bangla voice with zero-dependency Bangla numeral, ordinal, currency, and English-term normalization (handling dates, numbers, and mixed terms like `PDF`, `Word`, and `API`), native speed control, and chaptered M4B audiobook export.
+- **Automatic Bangla detection:** Opening any Bangla PDF, Word (`.docx`), Markdown (`.md`), or text document — or pasting Bangla text in **Paste & Listen** — automatically switches to **Bangladeshi VITS · Bangla**, and automatically restores your saved English voice when returning to English documents.
+- **Automatic GPU acceleration with CPU fallback:** Automatically utilizes your GPU when available (CUDA on Linux/Windows, DirectML on Windows, ROCm on AMD Linux, CoreML on macOS) and falls back seamlessly to CPU on machines without a GPU, with a new **Acceleration** status row in Settings.
+- **Bug fix — Paste & Listen selection popup:** Added the floating **Play selection** popup button and right-click **Play selection** menu to **Paste & Listen** in both **Edit** and **MD Preview** modes, with accurate highlight positioning for the selected text.
+- **Bug fix — Markdown & Word selection playback:** Fixed Bengali Unicode typesetting, Dari (`।`/`॥`) sentence splitting, and per-line/per-character drag selection so **Play selection** and **Read from here** work smoothly across Markdown (`.md`), Word (`.docx`), and plain text (`.txt`) documents.
+
 ## 1.0.1
 
 Major cross-platform upgrade turning Folio into a versatile offline read-aloud platform for Linux and Windows.

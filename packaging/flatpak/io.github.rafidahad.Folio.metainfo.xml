@@ -18,7 +18,7 @@
       <li>Read PDF, Word (.docx), Markdown (.md), plain text, and pasted chats with synchronized sentence highlighting</li>
       <li>Personalized Home dashboard with Favorites, Recent library, and quick clipboard playback</li>
       <li>Modern Light and Dark themes with optional night-reading pages and full Settings customization</li>
-      <li>Four built-in offline Kokoro English voices (with multi-voice chat playback), plus local Piper ONNX voice import</li>
+      <li>Four built-in offline Kokoro English voices (with multi-voice chat playback), built-in offline Bangladeshi Bangla VITS narration with automatic language detection, and local Piper ONNX voice import</li>
       <li>RAM-optimized narration with lazy OCR, memory-bounded page caching, and idle model unloading</li>
       <li>Local English OCR for scanned PDFs and chaptered M4B audiobook export</li>
     </ul>
@@ -43,6 +43,17 @@
   </requires>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="1.1.1" date="2026-12-09">
+      <description>
+        <p>Adds built-in offline Bangladeshi Bangla narration with automatic Bangla detection, automatic GPU acceleration with CPU fallback, and Play selection bug fixes.</p>
+        <ul>
+          <li>Built-in offline Bangladeshi Bangla TTS (Bangladeshi VITS ONNX) with automatic Bangla numeral, currency, and English-term normalization plus automatic voice switching when opening Bangla documents or pasting Bangla text</li>
+          <li>Automatic GPU acceleration (CUDA, DirectML, ROCm, CoreML) with silent CPU fallback across all voices and a live Acceleration readout in Settings</li>
+          <li>Bug fix: Added the floating Play selection popup and right-click Play selection menu to Paste &amp; Listen in both Edit and MD Preview modes</li>
+          <li>Bug fix: Fixed Bangla Unicode rendering, Dari sentence splitting, and per-line drag selection and Play selection playback in Markdown (.md), Word (.docx), and plain text (.txt) documents</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.0.1" date="2026-12-07">
       <description>
         <p>Major upgrade turning Folio into a versatile offline read-aloud platform for Linux and Windows.</p>

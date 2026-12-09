@@ -55,6 +55,7 @@ modules:
       - install -Dm644 ocr/COPYRIGHT ${FLATPAK_DEST}/share/folio/ocr/COPYRIGHT
       - 'install -Dm644 "output/pdf/Reading by ear.pdf" "${FLATPAK_DEST}/share/folio/output/pdf/Reading by ear.pdf"'
       - install -Dm644 voices/kokoro/LICENSE ${FLATPAK_DEST}/share/folio/voices/kokoro/LICENSE
+      - install -Dm644 voices/bangla/bangladeshi-vits.json ${FLATPAK_DEST}/share/folio/voices/bangla/bangladeshi-vits.json
       - install -Dm644 CHANGELOG.md ${FLATPAK_DEST}/share/folio/CHANGELOG.md
       - install -Dm644 packaging/linux/io.github.rafidahad.Folio.svg ${FLATPAK_DEST}/share/folio/packaging/linux/io.github.rafidahad.Folio.svg
       - install -Dm644 packaging/linux/io.github.rafidahad.Folio.svg ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/io.github.rafidahad.Folio.svg
@@ -77,6 +78,9 @@ modules:
         path: ../../voices/kokoro/LICENSE
         dest: voices/kokoro
       - type: file
+        path: ../../voices/bangla/bangladeshi-vits.json
+        dest: voices/bangla
+      - type: file
         path: ../../CHANGELOG.md
       - type: file
         path: ../../packaging/linux/io.github.rafidahad.Folio.svg
@@ -98,6 +102,7 @@ modules:
           - set -e
           - test -f kokoro-v1.0.onnx
           - test -f voices-v1.0.bin
+          - test -f bangladeshi-vits.onnx
       - type: extra-data
         filename: kokoro-v1.0.onnx
         url: https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx
@@ -108,3 +113,8 @@ modules:
         url: https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
         sha256: bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d
         size: 28214398
+      - type: extra-data
+        filename: bangladeshi-vits.onnx
+        url: https://github.com/rafidahad/folio-pdf-reader/releases/download/model-files-bangla-v1/bangladeshi-vits.onnx
+        sha256: 7e28de47dc0faa1c7bea46be7f825ac945ddf6745e7856f72fadd28b112442ea
+        size: 114255260

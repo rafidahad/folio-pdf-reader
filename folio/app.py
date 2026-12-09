@@ -18,6 +18,13 @@ from PySide6.QtWidgets import (
 )
 
 from . import __version__
+from .bangla import (
+    BANGLA_SAMPLE_TEXT,
+    BANGLA_VOICE_ID,
+    bangla_vits_available,
+    is_bangla_book,
+    is_bangla_text,
+)
 from .book import Book, Layout, PasswordRequired, recognize
 from .documents import ChatSegment, FILE_FILTER, format_badge, is_supported, parse_paste_segments
 from .player import Playback
@@ -91,6 +98,7 @@ class Reader(QMainWindow):
         self.finished_book = False
         self._previewing = False
         self._preview_voice = None
+        self._auto_bangla_voice = False
         self.active_screen = 'home'
 
         self.theme_setting = self.settings.value('theme', 'light', type=str) or 'light'
@@ -239,6 +247,9 @@ class Reader(QMainWindow):
         self.paste_view = PasteView()
         self.paste_view.set_multi_voice_default(self.multi_voice_chat)
         self.paste_view.playRequested.connect(self.play_paste)
+        self.paste_view.playSelection.connect(self._play_selection_current)
+        self.paste_view.selectionChanged.connect(
+            lambda has: self.selection_action.setEnabled(has) if self.active_screen == 'paste' else None)
         self.paste_view.stopRequested.connect(self.player.stop)
         self.paste_view.openAsDocument.connect(self.open_paste_as_document)
         self.paste_view.exportAudio.connect(self.export_paste_audio)
@@ -441,10 +452,11 @@ class Reader(QMainWindow):
 
     def _play_selection_current(self):
         if self.active_screen == 'paste':
-            selected = self.paste_view.selected_text()
+            selected, base_offset = self.paste_view.selected_range()
             if selected:
                 self.play_paste(selected, self.paste_view.chat_mode.isChecked(),
-                                self.paste_view.multi_voice.isChecked(), 0)
+                                self.paste_view.multi_voice.isChecked(), 0,
+                                base_offset=base_offset)
         else:
             self.play_selection()
 
@@ -482,7 +494,8 @@ class Reader(QMainWindow):
         self.player.stop()
         self._previewing = True
         self._preview_voice = (voice, rate)
-        sample = [ChatSegment('', VOICE_SAMPLE_TEXT, 0, len(VOICE_SAMPLE_TEXT))]
+        sample_text = BANGLA_SAMPLE_TEXT if voice == BANGLA_VOICE_ID else VOICE_SAMPLE_TEXT
+        sample = [ChatSegment('', sample_text, 0, len(sample_text))]
         self.player.start_segments(sample, voice, rate)
         playing = self.player.state != 'idle'
         self._previewing = playing
@@ -528,6 +541,30 @@ class Reader(QMainWindow):
             if path_ not in BUILTIN_VOICES and Path(path_).is_file():
                 items.append((path_, Path(path_).stem))
         return items
+
+    def _set_voice_combo(self, voice_id):
+        idx = self.voices.findData(voice_id)
+        if idx >= 0:
+            self.voices.blockSignals(True)
+            self.voices.setCurrentIndex(idx)
+            self.voices.blockSignals(False)
+            return True
+        return False
+
+    def _sync_auto_bangla_voice(self, is_bangla):
+        """Automatically switch to Bangladeshi VITS for Bangla content, and restore user's voice otherwise."""
+        if not bangla_vits_available():
+            return False
+        if is_bangla:
+            if self.voices.currentData() != BANGLA_VOICE_ID:
+                if self._set_voice_combo(BANGLA_VOICE_ID):
+                    self._auto_bangla_voice = True
+                    return True
+            return self.voices.currentData() == BANGLA_VOICE_ID
+        if self._auto_bangla_voice:
+            self._auto_bangla_voice = False
+            self._set_voice_combo(self.saved_voice or DEFAULT_VOICE)
+        return False
 
     def _populate_voices(self):
         self.voices.blockSignals(True)
@@ -576,6 +613,7 @@ class Reader(QMainWindow):
         if 'narrationVoice' in values and values['narrationVoice']:
             idx = self.voices.findData(values['narrationVoice'])
             if idx >= 0:
+                self._auto_bangla_voice = False
                 self.voices.setCurrentIndex(idx)
                 self.saved_voice = values['narrationVoice']
                 self.settings.setValue('narrationVoice', self.saved_voice)
@@ -841,8 +879,12 @@ class Reader(QMainWindow):
             self.settings.setValue('lastDocument', str(book.path))
             self._record_recent(book)
         self.follow.setChecked(self.follow_default)
+        auto_bangla = self._sync_auto_bangla_voice(is_bangla_book(book))
         if not self.scans:
-            self.status.setText('Finished reading' if self.finished_book else 'Ready to read')
+            if auto_bangla:
+                self.status.setText('Bangla document · Bangladeshi VITS selected')
+            else:
+                self.status.setText('Finished reading' if self.finished_book else 'Ready to read')
         if self.active_screen == 'home':
             self._refresh_home()
 
@@ -909,6 +951,8 @@ class Reader(QMainWindow):
                 self.status.setText(f'OCR unavailable on page {page + 1}')
                 self.status.setToolTip(str(exc))
             self.book.ocr[page] = layout
+            if layout.text and is_bangla_text(layout.text):
+                self._sync_auto_bangla_voice(True)
             self.pages.viewport().update()
         if not self.scans:
             self.scan_timer.stop()
@@ -962,20 +1006,37 @@ class Reader(QMainWindow):
     def play_selection(self):
         span = self.pages.selection()
         if span:
+            # Check selected text language so Bangla selections in mixed docs also auto-switch.
+            if self.book:
+                (p0, o0), (p1, o1) = span
+                sample_chunks = []
+                for pg in range(p0, min(p1 + 1, p0 + 3)):
+                    lay = self.get_layout(pg)
+                    if lay:
+                        a = o0 if pg == p0 else 0
+                        b = o1 if pg == p1 else len(lay.text)
+                        sample_chunks.append(lay.text[a:b])
+                sel_text = ' '.join(sample_chunks)
+                if sel_text.strip():
+                    self._sync_auto_bangla_voice(is_bangla_text(sel_text))
             self.resume_btn.setVisible(self.active_screen == 'reader' and self.resume is not None)
             self.start('selection', span[0], span[1])
 
-    def play_paste(self, text, chat_mode=True, multi_voice=True, cursor_pos=0):
+    def play_paste(self, text, chat_mode=True, multi_voice=True, cursor_pos=0, base_offset=0):
         segments = parse_paste_segments(text, chat_mode=chat_mode, clean_markdown=chat_mode)
         if not segments:
             self.status.setText('Paste some text to listen')
             return
+        if base_offset > 0:
+            segments = [ChatSegment(s.speaker, s.text, s.start + base_offset, s.end + base_offset)
+                        for s in segments]
         start_index = 0
         if cursor_pos > 0:
             for idx, seg in enumerate(segments):
                 if seg.end > cursor_pos:
                     start_index = idx
                     break
+        self._sync_auto_bangla_voice(is_bangla_text(text))
         default_voice = self.voices.currentData() or DEFAULT_VOICE
         speaker_voices = {}
         if multi_voice and str(default_voice).startswith('kokoro:'):
@@ -1008,6 +1069,7 @@ class Reader(QMainWindow):
         if not text.strip():
             self.status.setText('Paste some text first')
             return
+        self._sync_auto_bangla_voice(is_bangla_text(text))
         path = self._write_paste_temp_file(text, markdown=markdown)
         self._export_path(path, password='', default_stem='Pasted audio', total_pages=1)
 
@@ -1152,11 +1214,15 @@ class Reader(QMainWindow):
             if not self._import_piper_voice():
                 self.voices.setCurrentIndex(max(0, self.voices.findData(old)))
                 return
+        self._auto_bangla_voice = False
+        self.saved_voice = self.voices.currentData()
+        self.settings.setValue('narrationVoice', self.saved_voice)
         self.settings_changed()
 
     def settings_changed(self):
-        self.saved_voice = self.voices.currentData()
-        self.settings.setValue('narrationVoice', self.saved_voice)
+        if not self._auto_bangla_voice:
+            self.saved_voice = self.voices.currentData()
+            self.settings.setValue('narrationVoice', self.saved_voice)
         self.settings.setValue('speed', self.speed.currentData())
         self.paste_view.set_speed(self.speed.currentData())
         player = self.player
@@ -1280,6 +1346,14 @@ class Reader(QMainWindow):
             self.open_book(path)
             self.show_screen('reader')
             event.acceptProposedAction()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self.selection_btn.isVisible():
+            self.selection_btn.adjustSize()
+            self.selection_btn.move(max(8, (self.pages.viewport().width() - self.selection_btn.width()) // 2),
+                                    self.pages.viewport().height() - self.selection_btn.height() - 14)
+            self.selection_btn.raise_()
 
     def closeEvent(self, event):
         if self.export_job:

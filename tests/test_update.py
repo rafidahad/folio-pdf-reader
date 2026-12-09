@@ -152,21 +152,21 @@ class ReaderTests(unittest.TestCase):
         prompt = MagicMock()
         prompt.checkBox.return_value.isChecked.return_value = False
         prompt.clickedButton.return_value = prompt.skipped
-        page = 'https://example.org/releases/1.1.0'
+        page = 'https://example.org/releases/9.1.0'
         with patch('folio.app.release_prompt', return_value=prompt) as offer, \
              patch('folio.app.QDesktopServices.openUrl') as opened:
-            reader.release_found(('v1.1.0', page))
-            offer.assert_called_once_with(reader, 'v1.1.0', page, True)
+            reader.release_found(('v9.1.0', page))
+            offer.assert_called_once_with(reader, 'v9.1.0', page, True)
             prompt.exec.assert_called_once()
-            self.assertEqual(reader.settings.value('skippedRelease'), 'v1.1.0')
+            self.assertEqual(reader.settings.value('skippedRelease'), 'v9.1.0')
             self.assertFalse(reader.settings.value('checkUpdates', True, type=bool))
-            reader.release_found(('v1.1.0', page))
+            reader.release_found(('v9.1.0', page))
             offer.assert_called_once()  # skipped
-            reader.release_found(('v1.0.0', page))
+            reader.release_found(('v0.0.1', page))
             offer.assert_called_once()  # not newer
             prompt.clickedButton.return_value = prompt.opened
-            reader.release_found(('v1.2.0', page))
-            offer.assert_called_with(reader, 'v1.2.0', page, False)
+            reader.release_found(('v9.2.0', page))
+            offer.assert_called_with(reader, 'v9.2.0', page, False)
             opened.assert_called_once_with(QUrl(page))
         reader.close()
 

@@ -3,7 +3,7 @@ from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor, QKeySequence, QShortcut, QTextCharFormat, QTextCursor
+from PySide6.QtGui import QAction, QColor, QKeySequence, QShortcut, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QFormLayout, QFrame, QGridLayout,
     QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QScrollArea,
@@ -14,9 +14,10 @@ from .documents import (
     ChatSegment, format_badge, looks_like_markdown, markdown_preview_html,
     parse_paste_segments,
 )
+from .bangla import bangla_vits_available
 from .runtime import in_flatpak, model_dir, process_rss_mb
 from .style import follow_list_palette, icon, palette_for
-from .voice import BUILTIN_VOICES
+from .voice import BUILTIN_VOICES, detect_compute_device
 
 SPEED_OPTIONS = (0.75, 1.0, 1.25, 1.5, 1.75, 2.0)
 THEME_OPTIONS = (('light', 'Light'), ('dark', 'Dark'), ('system', 'Follow System'))
@@ -435,6 +436,8 @@ class _PasteEditor(QPlainTextEdit):
 class PasteView(QWidget):
     """Studio for pasting any text, Markdown, or chat transcript and playing it aloud."""
     playRequested = Signal(str, bool, bool, int)
+    playSelection = Signal()
+    selectionChanged = Signal(bool)
     stopRequested = Signal()
     openAsDocument = Signal(str, bool)
     exportAudio = Signal(str, bool)
@@ -539,15 +542,28 @@ class PasteView(QWidget):
         )
         self.editor.textChanged.connect(self._on_text_changed)
         self.editor.pasted.connect(self._on_pasted)
+        self.editor.selectionChanged.connect(self._sync_selection)
+        self.editor.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.editor.customContextMenuRequested.connect(lambda pos: self._show_context_menu(self.editor, pos))
         self.mode_stack.addWidget(self.editor)
 
         self.preview = QTextBrowser()
         self.preview.setObjectName('pastePreview')
         self.preview.setOpenLinks(False)
+        self.preview.selectionChanged.connect(self._sync_selection)
+        self.preview.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.preview.customContextMenuRequested.connect(lambda pos: self._show_context_menu(self.preview, pos))
         paste_in_preview = QShortcut(QKeySequence.Paste, self.preview)
         paste_in_preview.setContext(Qt.WidgetWithChildrenShortcut)
         paste_in_preview.activated.connect(self._paste_from_clipboard)
         self.mode_stack.addWidget(self.preview)
+
+        self.selection_btn = QPushButton('Play selection', self.mode_stack)
+        self.selection_btn.setObjectName('selection')
+        self.selection_btn.setIcon(icon('play', '#ffffff'))
+        self.selection_btn.setCursor(Qt.PointingHandCursor)
+        self.selection_btn.clicked.connect(self.playSelection.emit)
+        self.selection_btn.hide()
 
         content.addWidget(self.mode_stack, 1)
         layout.addLayout(content, 1)
@@ -578,6 +594,39 @@ class PasteView(QWidget):
             btn.style().unpolish(btn)
             btn.style().polish(btn)
         self.from_cursor_btn.setEnabled(self._view_mode == 'edit')
+        self._sync_selection()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self.selection_btn.isVisible():
+            self._position_selection_btn()
+
+    def _position_selection_btn(self):
+        self.selection_btn.adjustSize()
+        x = max(8, (self.mode_stack.width() - self.selection_btn.width()) // 2)
+        y = max(8, self.mode_stack.height() - self.selection_btn.height() - 14)
+        self.selection_btn.move(x, y)
+        self.selection_btn.raise_()
+
+    def _sync_selection(self):
+        has_sel = bool(self.selected_text())
+        self.selection_btn.setVisible(has_sel)
+        if has_sel:
+            self._position_selection_btn()
+        self.selectionChanged.emit(has_sel)
+
+    def _show_context_menu(self, widget, pos):
+        menu = widget.createStandardContextMenu()
+        if self.selected_text():
+            play_act = QAction('Play selection', menu)
+            play_act.triggered.connect(self.playSelection.emit)
+            first = menu.actions()[0] if menu.actions() else None
+            if first is not None:
+                menu.insertAction(first, play_act)
+                menu.insertSeparator(first)
+            else:
+                menu.addAction(play_act)
+        menu.exec(widget.mapToGlobal(pos))
 
     def _render_preview(self):
         text = self.editor.toPlainText()
@@ -641,6 +690,20 @@ class PasteView(QWidget):
         widget = self.preview if self._view_mode == 'preview' else self.editor
         return widget.textCursor().selectedText().replace('\u2029', '\n').strip()
 
+    def selected_range(self):
+        """Return (selected_text, editor_base_offset) for accurate playback & highlighting."""
+        widget = self.preview if self._view_mode == 'preview' else self.editor
+        cursor = widget.textCursor()
+        raw = cursor.selectedText().replace('\u2029', '\n')
+        stripped = raw.strip()
+        if not stripped:
+            return '', 0
+        if self._view_mode == 'edit':
+            lead = len(raw) - len(raw.lstrip())
+            return stripped, cursor.selectionStart() + lead
+        self._preview_pos = max(0, cursor.selectionStart())
+        return stripped, 0
+
     def visible_cursor_offset(self):
         """Estimate the source offset corresponding to the top visible text in MD Preview, or cursor in Edit."""
         if self._view_mode == 'edit':
@@ -685,10 +748,10 @@ class PasteView(QWidget):
             for k in (6, 5, 4, 3, 2, 1):
                 if len(words) >= k:
                     head_candidates.append(' '.join(words[:k]))
-            first_clause = (spoken_text or '').split('.')[0].strip()
+            first_clause = (spoken_text or '').split('।')[0].split('.')[0].strip()
             if first_clause:
                 head_candidates.append(first_clause)
-            first_word = words[0].rstrip('.!?,;:')
+            first_word = words[0].rstrip('.!?,;:।॥')
             if first_word:
                 head_candidates.append(first_word)
 
@@ -941,6 +1004,9 @@ class SettingsView(QScrollArea):
         self.idle_unload.currentIndexChanged.connect(self._emit)
         mf.addRow('Unload idle voice', self.idle_unload)
 
+        self.device_label = _label('', 'fieldHint')
+        mf.addRow('Acceleration', self.device_label)
+
         mem_row = QHBoxLayout()
         self.ram_label = _label('', 'fieldHint')
         mem_row.addWidget(self.ram_label, 1)
@@ -979,10 +1045,16 @@ class SettingsView(QScrollArea):
     def refresh_ram_readout(self):
         rss = process_rss_mb()
         self.ram_label.setText(f'Using ~{rss:.0f} MiB RAM' if rss is not None else 'RAM info unavailable')
+        prov, label = detect_compute_device()
+        if prov != 'CPUExecutionProvider':
+            self.device_label.setText(f'{label} · automatic CPU fallback')
+        else:
+            self.device_label.setText(f'{label} · automatic GPU acceleration when available')
         models = model_dir()
         ready = (models / 'kokoro-v1.0.onnx').is_file() and (models / 'voices-v1.0.bin').is_file()
+        bn_status = ' · Bangladeshi VITS ready' if bangla_vits_available() else ''
         self.model_status.setText(
-            f'Ready offline ({models})' if ready else f'Model files missing from {models}')
+            f'Ready offline ({models}){bn_status}' if ready else f'Model files missing from {models}{bn_status}')
 
     def load_values(self, values, voices):
         self._loading = True

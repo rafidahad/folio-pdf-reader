@@ -53,6 +53,8 @@ Yet most read-aloud tools force an uncomfortable trade-off:
 
 ### Offline Voices & Chaptered Audiobook Export
 - **4 built-in neural Kokoro English voices:** **Heart** & **Michael** (American English), **Emma** & **George** (British English). [Listen to the default Heart voice sample](output/audio/Heart%20preview.wav).
+- **Built-in offline Bangladeshi Bangla voice (`Bangladeshi VITS · Bangla`):** 114 MB native ONNX model with built-in Bangla numeral, currency, and English-term normalization, Dari (`।`/`॥`) sentence splitting, and automatic Bangla detection across PDF, Word, Markdown, plain text, and Paste & Listen.
+- **Automatic GPU acceleration with CPU fallback:** Automatically utilizes your GPU (CUDA on Linux/Windows, DirectML on Windows, ROCm/CoreML) when available and falls back seamlessly to CPU on machines without a GPU.
 - **Custom Piper voices:** Import any compatible local Piper `.onnx` model (with its matching `.onnx.json` config) directly from **Settings**.
 - **Chaptered M4B Audiobook Export:** Export any PDF, Word, Markdown, text file, or pasted note as a chaptered `.m4b` audiobook at your selected voice and speed (`0.75×` to `2×`), with prompt cancel support.
 
@@ -72,7 +74,7 @@ Folio runs **100% on CPU** — no dedicated GPU is required.
 | **Operating System** | 64-bit (`x86_64`) desktop Linux (X11 or Wayland) or Windows 10 / 11 (64-bit `x64`) | Recent Ubuntu, Fedora, Mint, Arch, or Windows 11 (64-bit) |
 | **Processor (CPU)** | Dual-core 64-bit x86-64 CPU | Quad-core x86-64 CPU (for fast synthesis, OCR, and M4B export) |
 | **Memory (RAM)** | 4 GB *(use **Low RAM** mode in Settings)* | 8 GB+ |
-| **GPU** | None required (standard desktop graphics only) | — |
+| **GPU** | None required (CPU fallback built in) | Optional NVIDIA CUDA / Windows DirectML GPU (automatically used when available) |
 | **Disk Space** | ~1 GB (Windows standalone) / ~1.5 GB (Linux Flatpak) / ~3 GB free during source `.venv` setup | 3+ GB free (plus space for exported `.m4b` audiobooks) |
 | **Audio** | Any working speakers or headphones | — |
 | **Internet** | Needed once for installation & updates | Fully offline afterward |

@@ -59,6 +59,30 @@ if (Get-Command uv -ErrorAction SilentlyContinue) {
     & $python -m pip install -r requirements.txt
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
+# Enable DirectML GPU acceleration on Windows when a hardware GPU is detected; fall back to CPU otherwise.
+if ($env:FOLIO_FORCE_CPU -ne '1') {
+    $hasGpu = $false
+    try {
+        $gpus = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object {
+            $_.Name -and $_.Name -notmatch 'Microsoft Basic Display|Hyper-V|Remote Display|Virtual'
+        }
+        $hasGpu = ($null -ne $gpus -and @($gpus).Count -gt 0)
+    } catch { $hasGpu = $false }
+    if ($hasGpu) {
+        Write-Host 'GPU detected - installing DirectML ONNX Runtime acceleration...'
+        $ErrorActionPreference = 'Continue'
+        if (Get-Command uv -ErrorAction SilentlyContinue) {
+            uv pip uninstall --python $python onnxruntime
+            uv pip install --python $python onnxruntime-directml
+            if ($LASTEXITCODE -ne 0) { uv pip install --python $python onnxruntime }
+        } else {
+            & $python -m pip uninstall -y onnxruntime
+            & $python -m pip install onnxruntime-directml
+            if ($LASTEXITCODE -ne 0) { & $python -m pip install onnxruntime }
+        }
+        $ErrorActionPreference = 'Stop'
+    }
+}
 & $python scripts\fetch_models.py
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 & $python folio.pyw --register

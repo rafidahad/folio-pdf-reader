@@ -1,4 +1,5 @@
 .venv/
+.bangla_bench/
 __pycache__/
 *.py[cod]
 .env

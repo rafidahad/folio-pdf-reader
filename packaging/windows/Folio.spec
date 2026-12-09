@@ -24,6 +24,8 @@ BUNDLED = [
     ('voices', 'kokoro', 'kokoro-v1.0.onnx'),
     ('voices', 'kokoro', 'voices-v1.0.bin'),
     ('voices', 'kokoro', 'LICENSE'),
+    ('voices', 'bangla', 'bangladeshi-vits.onnx'),
+    ('voices', 'bangla', 'bangladeshi-vits.json'),
     ('ocr', 'eng.traineddata'),
     ('ocr', 'COPYRIGHT'),
     ('output', 'pdf', 'Reading by ear.pdf'),
