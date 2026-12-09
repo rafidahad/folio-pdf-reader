@@ -1,0 +1,42 @@
+name: Attach Windows Release Assets
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (e.g. v1.1.1)
+        required: true
+        type: string
+      run_id:
+        description: Checks workflow run ID containing the Folio-windows artifact
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  attach:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download and verify Folio-windows artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          mkdir -p dist/windows
+          gh run download "$RUN_ID" --repo "${{ github.repository }}" --name Folio-windows --dir dist/windows
+          (cd dist/windows && sha256sum -c SHA256SUMS-windows)
+          ls -lh dist/windows
+
+      - name: Upload Windows release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          gh release upload "$TAG" \
+            --repo "${{ github.repository }}" \
+            dist/windows/Folio-*.zip \
+            dist/windows/SHA256SUMS-windows \
+            --clobber
